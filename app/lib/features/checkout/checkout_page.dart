@@ -135,6 +135,19 @@ class _CheckoutPageState extends State<CheckoutPage>
   }
 
   Future<void> _openVoucherSheet() async {
+    if (_selectedShipping == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Silakan pilih metode pengiriman terlebih dahulu sebelum menggunakan voucher gratis ongkir.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     final cart = context.read<CartProvider>();
     final bookRepository = context.read<BookRepository>();
     final allBooks = await bookRepository.getBooks();

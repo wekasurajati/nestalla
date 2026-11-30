@@ -7,6 +7,7 @@ import '../../core/theme/app_radius.dart';
 import '../../core/utils/currency.dart';
 import '../../models/book.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/book_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/wishlist_provider.dart';
 import '../../widgets/back_button.dart';
@@ -26,6 +27,8 @@ class BookDetailPage extends StatefulWidget {
 }
 
 class _BookDetailPageState extends State<BookDetailPage> {
+  int? _seededBookId;
+
   @override
   void initState() {
     super.initState();
@@ -151,6 +154,12 @@ class _BookDetailPageState extends State<BookDetailPage> {
       );
     } else {
       final book = detail.book!;
+      if (_seededBookId != book.id) {
+        _seededBookId = book.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.read<BookProvider>().setBook(book);
+        });
+      }
       body = _BookDetailContent(
         book: book,
         isWishlisted: wishlist.contains(book.id),
@@ -187,6 +196,7 @@ class _BookDetailContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final book = context.watch<BookProvider>().bookOf(this.book.id) ?? this.book;
     return Stack(
       children: [
         SingleChildScrollView(

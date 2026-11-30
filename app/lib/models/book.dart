@@ -41,7 +41,7 @@ class Book {
     if (isDiscount && oldPrice != null && oldPrice! > 0 && price > 0) {
       return oldPrice! - (oldPrice! * price / 100).round();
     }
-    return oldPrice ?? 0;
+    return oldPrice ?? price;
   }
 
   int get discountAmount {

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/utils/currency.dart';
 import '../../../models/book.dart';
+import '../../../providers/book_provider.dart';
 import '../../../widgets/book_cover.dart';
 import '../../../widgets/rating_label.dart';
 import 'wishlist_remove_button.dart';
@@ -16,6 +18,7 @@ class WishlistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final book = context.watch<BookProvider>().bookOf(this.book.id) ?? this.book;
     return Material(
       color: AppColors.background,
       shape: RoundedRectangleBorder(

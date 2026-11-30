@@ -14,6 +14,7 @@ import 'repositories/order_repository.dart' show OrderRepository;
 import 'features/review/review_repository.dart';
 
 import 'providers/auth_provider.dart';
+import 'providers/book_provider.dart';
 import 'providers/address_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/notification_repository.dart';
@@ -30,6 +31,9 @@ Future<void> main() async {
         Provider<BookRepository>(create: (_) => ApiBookRepository()),
         ChangeNotifierProvider(
           create: (_) => BookDetailProvider(ApiBookRepository()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => BookProvider(ctx.read<BookRepository>()),
         ),
         ChangeNotifierProvider(
           create: (_) => AuthProvider(prefs, AuthRepository()),
