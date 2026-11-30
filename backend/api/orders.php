@@ -628,7 +628,7 @@ else if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GE
             $promoDiscount = (float) $subtotalOldPrice * ((float) $promo['value'] / 100);
         } elseif ($promo['type'] == 'free_shipping') {
             $promoDiscount = (float) $shippingCost * ((float) $promo['value'] / 100);
-            $shippingCost = 0;
+            $shippingCost -= $promoDiscount;
         }
     }
 

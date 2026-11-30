@@ -55,7 +55,7 @@ class _LoginPageState extends State<LoginPage> {
       final ok = await context.read<AuthProvider>().loginWithGoogle();
       if (!mounted) return;
       if (ok)
-        context.go('/home'); // false = user menutup dialog, tidak ngapa-ngapain
+        context.go('/home');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

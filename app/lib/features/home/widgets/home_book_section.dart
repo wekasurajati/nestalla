@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/book.dart';
+import '../../catalog/catalog_bottom_sheet.dart';
 import 'home_book_card.dart';
 
 class HomeBookSection extends StatelessWidget {
@@ -30,11 +31,19 @@ class HomeBookSection extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Text(
-                '${books.length} buku',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.dark.withValues(alpha: 0.55),
+              InkWell(
+                onTap: () => showCatalogBottomSheet(
+                  context,
+                  title: title,
+                  books: books,
+                ),
+                child: Text(
+                  'Lihat Selengkapnya',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.blue,
+                  ),
                 ),
               ),
             ],

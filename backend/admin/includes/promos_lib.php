@@ -1,7 +1,7 @@
 <?php
 // File: admin/includes/promos_lib.php
 // Validasi dan formulir kode promo. Aturan: tipe percentage = persen (1-100),
-// free_shipping = nominal ongkir yang ditanggung (Rp). Batas pemakaian 0 = tanpa batas.
+// free_shipping = persentase ongkir yang ditanggung (1-100%). Batas pemakaian 0 = tanpa batas.
 
 function promo_types()
 {
@@ -27,8 +27,8 @@ function promo_read_input(array $src, PDO $conn, $ignoreId = 0)
     $value = $t('value');
     if (!is_numeric($value) || $value <= 0) {
         $errors[] = 'Nilai promo harus lebih dari 0.';
-    } elseif ($type === 'percentage' && $value > 100) {
-        $errors[] = 'Diskon persen tidak boleh lebih dari 100.';
+    } elseif (($type === 'percentage' || $type === 'free_shipping') && $value > 100) {
+        $errors[] = 'Nilai persen tidak boleh lebih dari 100.';
     }
 
     $from = DateTime::createFromFormat('Y-m-d', $t('valid_from'));
@@ -130,9 +130,9 @@ function promo_form_js()
 $(function () {
     function syncType() {
         var t = $('#promoType').val();
-        if (t === 'percentage') {
+        if (t === 'percentage' || t === 'free_shipping') {
             $('#valueUnit').text('%'); $('#promoValue').attr('max', 100);
-            $('#valueHelp').text('Persentase diskon, mis. 10 untuk 10%.');
+            $('#valueHelp').text('Persentase, mis. 100 untuk gratis ongkir penuh.');
         } else {
             $('#valueUnit').text('Rp'); $('#promoValue').removeAttr('max');
             $('#valueHelp').text('Nominal ongkir yang ditanggung, mis. 15000.');

@@ -54,9 +54,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $discount_amount = $subtotal * ($promo['value'] / 100);
             $discount_type = $promo['value'] . '% discount';
         } else if ($promo['type'] == 'free_shipping') {
-            $discount_amount = $shipping_cost;
-            $new_shipping_cost = 0;
-            $discount_type = 'Free shipping';
+            $discount_amount = $shipping_cost * ((float) $promo['value'] / 100);
+            $new_shipping_cost = $shipping_cost - $discount_amount;
+            $discount_type = $promo['value'] . '% free shipping';
         }
         
         sendSuccess('Promo code is valid', [

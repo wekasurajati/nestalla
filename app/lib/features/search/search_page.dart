@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../models/book.dart';
+import '../../providers/book_provider.dart';
 import '../../repositories/api_book_repository.dart';
 import '../../widgets/header_action_buttons.dart';
 import 'widgets/search_result_tile.dart';
@@ -20,6 +21,7 @@ class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   String _query = '';
+  String _lastSearchedQuery = '';
 
   @override
   void initState() {
@@ -32,6 +34,15 @@ class _SearchPageState extends State<SearchPage> {
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final q = _query.trim();
+    if (q.isEmpty) {
+      _clearSearch();
+    } else {
+      _performSearch(q);
+    }
   }
 
   Future<void> _performSearch(String query) async {
@@ -79,63 +90,71 @@ class _SearchPageState extends State<SearchPage> {
               onClear: _clearSearch,
             ),
             Expanded(
-              child: FutureBuilder<List<Book>>(
-                future: _searchFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return const _MessageState(
-                      icon: Icons.error_outline,
-                      title: 'Gagal memuat buku',
-                      message: 'Silakan coba lagi nanti.',
-                    );
-                  }
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: FutureBuilder<List<Book>>(
+                  future: _searchFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (snapshot.hasError) {
+                      return const _MessageState(
+                        icon: Icons.error_outline,
+                        title: 'Gagal memuat buku',
+                        message: 'Silakan coba lagi nanti.',
+                      );
+                    }
 
-                  final results = snapshot.data ?? const <Book>[];
-                  final hasQuery = _query.trim().isNotEmpty;
+                    final results = snapshot.data ?? <Book>[];
+                    if (_query != _lastSearchedQuery) {
+                      _lastSearchedQuery = _query;
+                      context.read<BookProvider>().setAll(results);
+                    }
 
-                  if (results.isEmpty) {
-                    return _MessageState(
-                      icon: Icons.search_off,
-                      title: 'Buku tidak ditemukan',
-                      message:
-                          'Tidak ada buku dengan judul "$_query". '
-                          'Coba kata kunci lain.',
-                    );
-                  }
+                    final hasQuery = _query.trim().isNotEmpty;
 
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            hasQuery
-                                ? '${results.length} buku ditemukan'
-                                : 'Semua buku (${results.length})',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.dark.withValues(alpha: 0.7),
+                    if (results.isEmpty) {
+                      return _MessageState(
+                        icon: Icons.search_off,
+                        title: 'Buku tidak ditemukan',
+                        message:
+                            'Tidak ada buku dengan judul "$_query". '
+                            'Coba kata kunci lain.',
+                      );
+                    }
+
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              hasQuery
+                                  ? '${results.length} buku ditemukan'
+                                  : 'Semua buku (${results.length})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.dark.withValues(alpha: 0.7),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          itemCount: results.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) =>
-                              SearchResultTile(book: results[index]),
+                        Expanded(
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            itemCount: results.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) =>
+                                SearchResultTile(book: results[index]),
+                          ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ],

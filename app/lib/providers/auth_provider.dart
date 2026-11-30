@@ -70,7 +70,7 @@ class AuthProvider extends ChangeNotifier {
       final data = await _repo.googleLogin(idToken);
       await _applyLoginResult(data);
       return true;
-    } on GoogleSignInException catch (e) {
+    }     on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return false;
       }
