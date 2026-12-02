@@ -28,13 +28,6 @@ class OrderCard extends StatelessWidget {
         color: AppColors.background,
         borderRadius: AppRadius.border,
         border: Border.all(color: AppColors.grey),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.dark.withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

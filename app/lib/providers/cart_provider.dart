@@ -10,13 +10,14 @@ import 'auth_provider.dart';
 
 class CartProvider extends ChangeNotifier {
   static const _legacyQuantitiesKey = 'cart_quantities';
-  static const _timeout = Duration(seconds: 10);
+  static const _timeout = Duration(seconds: 5);
 
   final AuthProvider _auth;
   final Map<int, int> _quantities = {}; // book_id -> jumlah
   final Map<int, int> _cartIds = {}; // book_id -> cart_id di server
   final Set<int> _selectedIds = {};
   bool _wasLoggedIn;
+  bool _isInitializing = true;
 
   /// Pesan error terakhir dari server/jaringan (null jika tidak ada).
   String? lastError;
@@ -25,7 +26,19 @@ class CartProvider extends ChangeNotifier {
     : _wasLoggedIn = _auth.isLoggedIn {
     prefs.remove(_legacyQuantitiesKey); // buang data lokal lama
     _auth.addListener(_onAuthChanged);
-    if (_wasLoggedIn) refresh();
+
+    // Jangan panggil notifyListeners() secara sinkron di constructor.
+    Future.microtask(() async {
+      if (_wasLoggedIn) {
+        try {
+          await refresh();
+        } catch (_) {
+          // biarkan data yang ada
+        }
+      }
+      _isInitializing = false;
+      notifyListeners();
+    });
   }
 
   @override
@@ -43,6 +56,8 @@ class CartProvider extends ChangeNotifier {
 
   int get selectedCount =>
       _selectedIds.where((id) => _quantities.containsKey(id)).length;
+
+  bool get isInitializing => _isInitializing;
 
   Uri _uri([String query = '']) =>
       Uri.parse('${ApiConfig.baseUrl}/cart.php$query');

@@ -19,20 +19,35 @@ class AuthProvider extends ChangeNotifier {
   String? _token;
   Map<String, dynamic>? _user;
   bool _googleInitialized = false;
+  bool _isInitializing = true;
 
   AuthProvider(this._prefs, this._repo) {
     _token = _prefs.getString(_tokenKey);
     final raw = _prefs.getString(_userKey);
     if (raw != null) _user = jsonDecode(raw) as Map<String, dynamic>;
+
+    // Jangan panggil notifyListeners() secara sinkron di constructor.
+    // Gunakan Future.microtask agar inisialisasi selesai terlebih dahulu.
+    Future.microtask(() {
+      _isInitializing = false;
+      notifyListeners();
+    });
   }
 
   String? get token => _token;
   Map<String, dynamic>? get user => _user;
   bool get isLoggedIn => _token != null;
+  bool get isInitializing => _isInitializing;
 
   Future<void> login(String username, String password) async {
-    final data = await _repo.login(username, password);
-    await _applyLoginResult(data);
+    try {
+      final data = await _repo.login(username, password).timeout(
+        const Duration(seconds: 5),
+      );
+      await _applyLoginResult(data);
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> _applyLoginResult(Map<String, dynamic> data) {
@@ -49,13 +64,17 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
     required String fullName,
-  }) {
-    return _repo.register(
-      username: username,
-      email: email,
-      password: password,
-      fullName: fullName,
-    );
+  }) async {
+    try {
+      await _repo.register(
+        username: username,
+        email: email,
+        password: password,
+        fullName: fullName,
+      ).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<bool> loginWithGoogle() async {
@@ -67,10 +86,12 @@ class AuthProvider extends ChangeNotifier {
       final auth = await GoogleSignIn.instance.authenticate();
       final idToken = auth.authentication.idToken;
       if (idToken == null) throw Exception('ID Token kosong');
-      final data = await _repo.googleLogin(idToken);
+      final data = await _repo.googleLogin(idToken).timeout(
+        const Duration(seconds: 5),
+      );
       await _applyLoginResult(data);
       return true;
-    }     on GoogleSignInException catch (e) {
+    } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return false;
       }
@@ -84,17 +105,25 @@ class AuthProvider extends ChangeNotifier {
     String? phone,
     String? birthDate,
   }) async {
-    final data = await _repo.updateProfile(
-      _token!,
-      fullName: fullName,
-      username: username,
-      phone: phone,
-      birthDate: birthDate,
-    );
-    _user = Map<String, dynamic>.from(_user ?? {})..addAll(data);
-    await _prefs.setString(_tokenKey, _token!);
-    await _prefs.setString(_userKey, jsonEncode(_user));
-    notifyListeners();
+    try {
+      final data = await _repo.updateProfile(
+        _token!,
+        fullName: fullName,
+        username: username,
+        phone: phone,
+        birthDate: birthDate,
+      ).timeout(const Duration(seconds: 5));
+      final updatedUser = Map<String, dynamic>.from(_user ?? {})..addAll(data);
+      if (username != null) {
+        updatedUser['username'] = username;
+      }
+      _user = updatedUser;
+      await _prefs.setString(_tokenKey, _token!);
+      await _prefs.setString(_userKey, jsonEncode(_user));
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> changePassword({
@@ -104,31 +133,57 @@ class AuthProvider extends ChangeNotifier {
     if (_token == null) {
       throw Exception('Silakan login terlebih dahulu');
     }
-    await _repo.changePassword(
-      _token!,
-      currentPassword: currentPassword,
-      newPassword: newPassword,
-    );
+    try {
+      await _repo.changePassword(
+        _token!,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      ).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> forgotPassword(String email) async {
-    await _repo.forgotPassword(email);
+    try {
+      await _repo.forgotPassword(email).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<String> verifyOtp(String email, String otp) async {
-    return await _repo.verifyOtp(email, otp);
+    try {
+      return await _repo.verifyOtp(email, otp).timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> resetPassword(String resetToken, String newPassword) async {
-    await _repo.resetPassword(resetToken, newPassword);
+    try {
+      await _repo.resetPassword(resetToken, newPassword).timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> updateProfilePhoto(List<int> bytes, String filename) async {
-    final avatar = await _repo.uploadAvatar(_token!, bytes, filename);
-    _user = Map<String, dynamic>.from(_user ?? {})..['avatar'] = avatar;
-    await _prefs.setString(_tokenKey, _token!);
-    await _prefs.setString(_userKey, jsonEncode(_user));
-    notifyListeners();
+    try {
+      final avatar = await _repo.uploadAvatar(_token!, bytes, filename).timeout(
+        const Duration(seconds: 5),
+      );
+      _user = Map<String, dynamic>.from(_user ?? {})..['avatar'] = avatar;
+      await _prefs.setString(_tokenKey, _token!);
+      await _prefs.setString(_userKey, jsonEncode(_user));
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> logout() async {
@@ -142,7 +197,9 @@ class AuthProvider extends ChangeNotifier {
     await _prefs.remove(_userKey);
     notifyListeners();
     if (tokenLama != null) {
-      await _repo.logout(tokenLama);
+      try {
+        await _repo.logout(tokenLama).timeout(const Duration(seconds: 5));
+      } catch (_) {}
     }
   }
 }

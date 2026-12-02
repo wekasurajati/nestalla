@@ -35,7 +35,7 @@ class _HomePageState extends State<HomePage> {
     if (user != null) {
       return user['username'] ?? user['full_name'] ?? 'Pengguna';
     }
-    return 'Amortage';
+    return 'Nestmates';
   }
 
   @override
@@ -57,7 +57,11 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBody(BuildContext context, String username, List<Book> allBooks) {
+  Widget _buildBody(
+    BuildContext context,
+    String username,
+    List<Book> allBooks,
+  ) {
     if (allBooks.isEmpty) {
       return const _MessageState(
         icon: Icons.menu_book,
@@ -66,34 +70,23 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
-    final genres =
-        allBooks.map((book) => book.category).toSet().toList()..sort();
+    final genres = allBooks.map((book) => book.category).toSet().toList()
+      ..sort();
     final selectedGenre = genres.contains(_selectedGenre)
         ? _selectedGenre
         : null;
 
     List<Book> filtered(Iterable<Book> books) => selectedGenre == null
         ? books.toList()
-        : books
-              .where((book) => book.category == selectedGenre)
-              .toList();
+        : books.where((book) => book.category == selectedGenre).toList();
 
-    final featured = filtered(
-      allBooks.where((book) => book.isFeatured),
-    );
-    final discounts = filtered(
-      allBooks.where((book) => book.isDiscount),
-    );
+    final featured = filtered(allBooks.where((book) => book.isFeatured));
+    final discounts = filtered(allBooks.where((book) => book.isDiscount));
     final sortedNewest = allBooks.toList()
-      ..sort(
-        (a, b) =>
-            (b.publishedYear ?? 0).compareTo(a.publishedYear ?? 0),
-      );
+      ..sort((a, b) => (b.publishedYear ?? 0).compareTo(a.publishedYear ?? 0));
     final newest = filtered(sortedNewest);
     final hasSection =
-        featured.isNotEmpty ||
-        discounts.isNotEmpty ||
-        newest.isNotEmpty;
+        featured.isNotEmpty || discounts.isNotEmpty || newest.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),

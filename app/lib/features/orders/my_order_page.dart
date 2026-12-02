@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../providers/auth_provider.dart';
+import '../../repositories/api_client.dart';
 import '../../repositories/order_repository.dart';
 import '../home/widgets/home_genre_filter.dart';
 import 'order.dart';
@@ -34,6 +35,8 @@ class _MyOrderPageState extends State<MyOrderPage> {
     });
   }
 
+  Future<void> _refresh() => _reload();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -43,63 +46,81 @@ class _MyOrderPageState extends State<MyOrderPage> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
       ),
-      body: FutureBuilder<List<Order>>(
-        future: _ordersFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError || snapshot.data == null) {
-            return const _MessageState(
-              icon: Icons.error_outline,
-             title: 'Gagal memuat pesanan',
-             message: 'Silakan coba lagi.',
-          );
-          }
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: FutureBuilder<List<Order>>(
+            future: _ordersFuture,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError || snapshot.data == null) {
+                String message = 'Silakan coba lagi.';
+                final error = snapshot.error;
+                if (error is ApiException) {
+                  if (error.message.contains('Waktu permintaan habis')) {
+                    message = 'Waktu permintaan habis. Periksa koneksi.';
+                  } else if (error.message.contains('Respons server tidak valid')) {
+                    message = 'Respons server tidak valid.';
+                  } else if (error.message.contains('Silakan login')) {
+                    message = 'Sesi Anda telah berakhir. Silakan login kembali.';
+                  } else {
+                    message = error.message;
+                  }
+                }
+                return _MessageState(
+                  icon: Icons.error_outline,
+                  title: 'Gagal memuat pesanan',
+                  message: message,
+                );
+              }
 
-          final orders = snapshot.data!;
-          final visibleOrders = orders
-              .where(
-                (o) => _selectedStatus == null || o.status == _selectedStatus,
-              )
-              .toList();
+              final orders = snapshot.data!;
+              final visibleOrders = orders
+                  .where(
+                    (o) => _selectedStatus == null || o.status == _selectedStatus,
+                  )
+                  .toList();
 
-          return Column(
-            children: [
-              HomeGenreFilter(
-                genres: OrderStatus.values.map((e) => e.label).toList(),
-                selectedGenre: _selectedStatus?.label,
-                onSelected: (label) => setState(() {
-                  _selectedStatus = label == null
-                      ? null
-                      : OrderStatus.values.firstWhere(
-                          (e) => e.label == label,
-                        );
-                }),
-              ),
-              Expanded(
-                child: visibleOrders.isEmpty
-                    ? const _MessageState(
-                        icon: Icons.receipt_long_outlined,
-                        title: 'Belum ada pesanan',
-                        message: 'Pesanan dengan status ini akan muncul di sini.',
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        itemCount: visibleOrders.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final order = visibleOrders[index];
-                          return OrderCard(
-                            order: order,
-                            onReturn: _reload,
-                          );
-                        },
-                      ),
-              ),
-            ],
-          );
-        },
+              return Column(
+                children: [
+                  HomeGenreFilter(
+                    genres: OrderStatus.values.map((e) => e.label).toList(),
+                    selectedGenre: _selectedStatus?.label,
+                    onSelected: (label) => setState(() {
+                      _selectedStatus = label == null
+                          ? null
+                          : OrderStatus.values.firstWhere(
+                              (e) => e.label == label,
+                            );
+                    }),
+                  ),
+                  Expanded(
+                    child: visibleOrders.isEmpty
+                        ? const _MessageState(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'Belum ada pesanan',
+                            message: 'Pesanan dengan status ini akan muncul di sini.',
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                            itemCount: visibleOrders.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final order = visibleOrders[index];
+                              return OrderCard(
+                                order: order,
+                                onReturn: _reload,
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

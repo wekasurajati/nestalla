@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/api_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../models/book_review.dart';
 import 'rating_stars.dart';
 
 class ReviewCard extends StatelessWidget {
+  static const double width = 260;
+
   final BookReview review;
 
   const ReviewCard({super.key, required this.review});
@@ -15,7 +18,7 @@ class ReviewCard extends StatelessWidget {
     final avatarImage = _avatarImage();
 
     return Container(
-      width: 260,
+      width: width,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.background,
@@ -67,12 +70,18 @@ class ReviewCard extends StatelessWidget {
   }
 
   ImageProvider? _avatarImage() {
+    if (review.avatarUrl.isEmpty) {
+      return null;
+    }
+    // Alamat lengkap dari server
     if (review.avatarUrl.startsWith('http')) {
       return NetworkImage(review.avatarUrl);
     }
-    if (review.avatarUrl.isNotEmpty) {
-      return AssetImage(review.avatarUrl);
+    // Nama file dari server (tanpa garis miring): ambil dari backend/image/avatars
+    if (!review.avatarUrl.contains('/')) {
+      return NetworkImage(ApiConfig.avatarUrl(review.avatarUrl));
     }
-    return null;
+    // Aset di dalam aplikasi (data contoh)
+    return AssetImage(review.avatarUrl);
   }
 }

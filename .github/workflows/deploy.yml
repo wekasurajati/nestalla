@@ -1,0 +1,30 @@
+name: Deploy ke cPanel
+on:
+  push:
+    branches: [develop]   # ganti ke master kalau branch-mu master
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./backend/
+          server-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .env
+            .agents/**
+            .opencode/**
+            .vscode/**
+            database/**
+            skills-lock.json
+            image/avatars/**

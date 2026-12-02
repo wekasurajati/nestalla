@@ -38,18 +38,6 @@ class _CheckoutPageState extends State<CheckoutPage>
   bool _hasVoucherBeenApplied = false;
   bool _isPlacingOrder = false;
 
-  void _back() {
-    if (_hasVoucherBeenApplied) {
-      _showExitConfirmation();
-    } else {
-      if (context.canPop()) {
-        context.pop();
-      } else {
-        context.go('/home');
-      }
-    }
-  }
-
   void _showExitConfirmation() {
     showDialog<bool>(
       context: context,
@@ -404,12 +392,6 @@ class _CheckoutPageState extends State<CheckoutPage>
       },
       child: Scaffold(
         appBar: AppBar(
-          toolbarHeight: 72,
-          leadingWidth: 68,
-          leading: Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: Center(child: _BackCircle(onPressed: _back)),
-          ),
           title: const Text(
             'Checkout',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -886,33 +868,6 @@ class _AmountRow extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _BackCircle extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const _BackCircle({required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.grey,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: const SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(
-            Icons.chevron_left,
-            size: 24,
-            color: AppColors.backCircle,
-          ),
-        ),
-      ),
     );
   }
 }

@@ -9,13 +9,17 @@ import '../features/orders/api_order_repository.dart';
 import 'auth_provider.dart';
 
 class NotificationProvider extends ChangeNotifier {
+  static const _timeout = Duration(seconds: 5);
+
   NotificationProvider(this._auth, this._repo) {
     _lastToken = _auth.token;
     _auth.addListener(_onAuthChanged);
-    // Tidak memanggil load() secara otomatis di konstruktor agar notifikasi
-    // lokal (mis. sambutan saat daftar) tidak terhapus ketika aplikasi dibuka
-    // ulang dengan token yang tersimpan. Backend tidak lagi menyimpan tabel
-    // notifikasi, jadi load() selalu mengembalikan daftar kosong.
+
+    // Jangan panggil notifyListeners() secara sinkron di constructor.
+    Future.microtask(() {
+      _isInitializing = false;
+      notifyListeners();
+    });
   }
 
   final AuthProvider _auth;
@@ -25,6 +29,7 @@ class NotificationProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _lastToken;
+  bool _isInitializing = true;
 
   List<AppNotification> get items => List.unmodifiable(_items);
 
@@ -33,6 +38,8 @@ class NotificationProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   String? get error => _error;
+
+  bool get isInitializing => _isInitializing;
 
   final List<OrderNotification> _orderNotifications = <OrderNotification>[];
   String? _orderError;
@@ -75,7 +82,7 @@ class NotificationProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final fetched = await _repo.getNotifications(token);
+      final fetched = await _repo.getNotifications(token).timeout(_timeout);
       _items
         ..clear()
         ..addAll(fetched);
@@ -107,7 +114,7 @@ class NotificationProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final updated = await _repo.markAsRead(token, id);
+      final updated = await _repo.markAsRead(token, id).timeout(_timeout);
       _items[index] = updated;
       notifyListeners();
     } catch (e) {
@@ -127,7 +134,7 @@ class NotificationProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      await _repo.markAllAsRead(token);
+      await _repo.markAllAsRead(token).timeout(_timeout);
     } catch (e) {
       _items
         ..clear()
@@ -146,9 +153,36 @@ class NotificationProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      await _repo.delete(token, id);
+      await _repo.delete(token, id).timeout(_timeout);
     } catch (e) {
       _items.insert(index, removed);
+      _error = _message(e);
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearAll() async {
+    final token = _auth.token;
+    if (token == null && _items.isEmpty && _orderNotifications.isEmpty) return;
+    final previous = List<AppNotification>.from(_items);
+    final previousOrders = List<OrderNotification>.from(_orderNotifications);
+    _items.clear();
+    _orderNotifications.clear();
+    _error = null;
+    _orderError = null;
+    notifyListeners();
+    try {
+      if (token != null) {
+        await _repo.deleteAll(token).timeout(_timeout);
+        await loadOrderNotifications(token);
+      }
+    } catch (e) {
+      _items
+        ..clear()
+        ..addAll(previous);
+      _orderNotifications
+        ..clear()
+        ..addAll(previousOrders);
       _error = _message(e);
       notifyListeners();
     }
@@ -160,7 +194,7 @@ class NotificationProvider extends ChangeNotifier {
   Future<void> loadOrderNotifications(String token) async {
     final orderRepo = ApiOrderRepository(_auth);
     try {
-      final fetched = await orderRepo.getOrderNotifications(token);
+      final fetched = await orderRepo.getOrderNotifications(token).timeout(_timeout);
       _orderNotifications
         ..clear()
         ..addAll(fetched);

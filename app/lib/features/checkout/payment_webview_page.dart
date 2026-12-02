@@ -4,7 +4,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/config/api_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
-import '../../widgets/back_button.dart';
 
 class PaymentWebViewPage extends StatefulWidget {
   final String redirectUrl;
@@ -110,9 +109,6 @@ class _PaymentWebViewPageState extends State<PaymentWebViewPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: AppBackButton(
-            onPressed: () => _showCloseDialog(),
-          ),
           title: const Text(
             'Pembayaran',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),

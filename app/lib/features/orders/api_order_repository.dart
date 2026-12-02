@@ -21,9 +21,17 @@ class ApiOrderRepository implements OrderRepository {
 
   @override
   Future<List<Order>> getOrders({required String token}) async {
-    final json = await apiRequest('GET', 'orders.php', token: token);
-    final data = json['data'] as Map<String, dynamic>;
-    final orders = data['orders'] as List<dynamic>;
+    final json = await apiRequest(
+      'GET',
+      'orders.php',
+      token: token,
+      timeout: const Duration(seconds: 15),
+    );
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) return [];
+    final ordersRaw = data['orders'];
+    final orders = ordersRaw is List<dynamic> ? ordersRaw : <dynamic>[];
+    if (orders.isEmpty) return [];
     return orders
         .map((e) => Order.fromJson(e as Map<String, dynamic>))
         .where((o) => o.items.isNotEmpty)

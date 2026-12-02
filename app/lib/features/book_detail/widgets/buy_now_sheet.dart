@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../models/book.dart';
+import '../../../widgets/book_cover.dart';
 
 Future<int?> showBuyNowSheet(
   BuildContext context, {
@@ -56,9 +57,9 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
-        12,
+        8,
         16,
-        MediaQuery.of(context).viewInsets.bottom + 16,
+        MediaQuery.of(context).viewInsets.bottom + 8,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -73,30 +74,16 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
-          const Text(
-            'Beli Sekarang',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.dark,
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: Image.network(
-                  widget.book.image,
-                  height: 80,
+                child: BookCover(
+                  image: widget.book.image,
                   width: 80,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, error, stackTrace) => Container(
-                    height: 80,
-                    width: 80,
-                    color: AppColors.grey,
-                    child: const Icon(Icons.menu_book, color: AppColors.navy),
-                  ),
+                  height: 120,
+                  fit: BoxFit.contain,
+                  showShadow: false,
                 ),
               ),
               const SizedBox(width: 12),
@@ -129,24 +116,28 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   color: AppColors.grey.withValues(alpha: 0.3),
                   borderRadius: AppRadius.border,
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.remove, size: 20),
+                  icon: const Icon(Icons.remove, size: 16),
                   onPressed: _quantity <= 1 ? null : _decrement,
                   color: AppColors.navy,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
               ),
               const SizedBox(width: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppColors.grey.withValues(alpha: 0.1),
                   borderRadius: AppRadius.border,
@@ -154,7 +145,7 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
                 child: Text(
                   '$_quantity',
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: AppColors.dark,
                   ),
@@ -162,22 +153,26 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
               ),
               const SizedBox(width: 12),
               Container(
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   color: AppColors.grey.withValues(alpha: 0.3),
                   borderRadius: AppRadius.border,
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.add, size: 20),
+                  icon: const Icon(Icons.add, size: 16),
                   onPressed: _quantity >= widget.book.stock ? null : _increment,
                   color: AppColors.navy,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            height: 48,
+            height: 44,
             child: ElevatedButton(
               onPressed: () => Navigator.pop(context, _quantity),
               style: ElevatedButton.styleFrom(
@@ -189,13 +184,13 @@ class _BuyNowSheetState extends State<_BuyNowSheet> {
               child: const Text(
                 'Beli',
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
         ],
       ),
     );

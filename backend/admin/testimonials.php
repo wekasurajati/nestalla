@@ -11,7 +11,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
         flash('error', 'Sesi tidak valid. Muat ulang halaman lalu coba lagi.');
     } else {
         try {
+            $row = $conn->prepare('SELECT book_id FROM testimonials WHERE testimonial_id = :id')
+                ->execute([':id' => (int) $_POST['delete_id']])
+                ->fetch(PDO::FETCH_ASSOC);
+            $book_id = $row ? (int) $row['book_id'] : 0;
+
             $conn->prepare('DELETE FROM testimonials WHERE testimonial_id = :id')->execute([':id' => (int) $_POST['delete_id']]);
+
+            if ($book_id > 0) {
+                $conn->prepare(
+                    'UPDATE books SET rating = (SELECT ROUND(AVG(rating), 2) FROM testimonials WHERE book_id = :bid)
+                     WHERE book_id = :bid2'
+                )->execute([':bid' => $book_id, ':bid2' => $book_id]);
+            }
+
             flash('success', 'Ulasan dihapus.');
         } catch (PDOException $ex) {
             error_log('[admin] hapus ulasan: ' . $ex->getMessage());
