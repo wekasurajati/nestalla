@@ -1,23 +1,27 @@
 <?php
+require_once __DIR__ . '/env.php';
+
 class Database {
- private $host = "localhost:3306"; // Tambah port
-    private $db_name = "nestalla";
-    private $username = "root";
-    private $password = "";
     public $conn;
 
     public function getConnection() {
         $this->conn = null;
         try {
+            $host = env('DB_HOST', 'localhost');
+            $port = env('DB_PORT', '3306');
+            $name = env('DB_NAME', 'nestalla');
+
             $this->conn = new PDO(
-                "mysql:host=" . $this->host . ";dbname=" . $this->db_name,
-                $this->username,
-                $this->password
+                "mysql:host=$host;port=$port;dbname=$name",
+                env('DB_USER'),
+                env('DB_PASS')
             );
             $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $this->conn->exec("set names utf8");
-        } catch(PDOException $exception) {
-            echo "Connection error: " . $exception->getMessage();
+        } catch (PDOException $exception) {
+            // Detail error hanya masuk log server, tidak ditampilkan ke pengguna
+            error_log("Connection error: " . $exception->getMessage());
+            echo "Connection error";
         }
         return $this->conn;
     }
