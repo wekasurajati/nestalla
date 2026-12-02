@@ -16,8 +16,6 @@ class MyAccountPage extends StatefulWidget {
 }
 
 class _MyAccountPageState extends State<MyAccountPage> {
-  bool _notifOn = true;
-
   void _segeraHadir() {
     // TODO: navigasi ke halaman tujuan
     ScaffoldMessenger.of(context)
@@ -70,7 +68,7 @@ class _MyAccountPageState extends State<MyAccountPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Profil Saya',
+                  'Pengaturan Akun',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 20),
@@ -132,7 +130,9 @@ class _MyAccountPageState extends State<MyAccountPage> {
                     if (!context.mounted) return;
                     if (ok == true) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Kata sandi berhasil diperbarui')),
+                        const SnackBar(
+                          content: Text('Kata sandi berhasil diperbarui'),
+                        ),
                       );
                     }
                   },
@@ -143,32 +143,6 @@ class _MyAccountPageState extends State<MyAccountPage> {
                   title: 'FAQ',
                   chevron: true,
                   onTap: () => context.push('/faq'),
-                ),
-                const Divider(height: 1, color: AppColors.grey),
-                SizedBox(
-                  height: 56,
-                  child: InkWell(
-                    onTap: () {},
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.notifications_none,
-                          color: AppColors.navy,
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(child: Text('Notifikasi')),
-                        const SizedBox(width: 8),
-                        Switch(
-                          value: _notifOn,
-                          onChanged: (value) {
-                            // TODO: simpan preferensi notifikasi
-                            setState(() => _notifOn = value);
-                          },
-                          activeThumbColor: AppColors.navy,
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
                 const Divider(height: 1, color: AppColors.grey),
                 const SizedBox(height: 24),

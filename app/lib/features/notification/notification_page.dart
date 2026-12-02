@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:provider/provider.dart';import '../../core/theme/app_colors.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_colors.dart';
 import '../../models/app_notification.dart';
 import '../notifications/models/order_notification.dart';
 import '../../providers/auth_provider.dart';
@@ -17,6 +19,30 @@ class NotificationPage extends StatefulWidget {
 
 class _NotificationPageState extends State<NotificationPage> {
   bool _isRefreshing = false;
+
+  Future<void> _clearAll() async {
+    final provider = context.read<NotificationProvider>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus semua notifikasi?'),
+        content: const Text('Semua notifikasi akan dihapus dan tidak dapat dikembalikan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus Semua'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await provider.clearAll();
+    }
+  }
 
   @override
   void initState() {
@@ -80,6 +106,14 @@ class _NotificationPageState extends State<NotificationPage> {
           'Notifikasi',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          if (provider.items.isNotEmpty || provider.orderNotifications.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: AppColors.dark),
+              onPressed: _clearAll,
+              tooltip: 'Hapus Semua',
+            ),
+        ],
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -119,7 +153,7 @@ class _NotificationPageState extends State<NotificationPage> {
                             child: ListView.separated(
                               padding: const EdgeInsets.all(16),
                               itemCount: allItems.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 12),
+                              separatorBuilder: (_, _) => const SizedBox.shrink(),
                               itemBuilder: (context, index) {
                                 final entry = allItems[index];
                                 if (entry == null) return const SizedBox.shrink();

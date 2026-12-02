@@ -15,6 +15,7 @@ import '../../widgets/book_cover.dart';
 import '../../widgets/rating_label.dart';
 import 'book_detail_provider.dart';
 import 'widgets/buy_now_sheet.dart';
+import 'widgets/review_bottom_sheet.dart';
 import 'widgets/review_card.dart';
 
 class BookDetailPage extends StatefulWidget {
@@ -261,7 +262,27 @@ class _BookDetailContent extends StatelessWidget {
                   const SizedBox(height: 24),
                   const Divider(height: 1, color: AppColors.grey),
                   const SizedBox(height: 16),
-                  const _SectionTitle('Ulasan Pelanggan'),
+                  Row(
+                    children: [
+                      const _SectionTitle('Ulasan Pelanggan'),
+                      const Spacer(),
+                      InkWell(
+                        onTap: () => showReviewBottomSheet(
+                          context,
+                          title: 'Ulasan Pelanggan',
+                          reviews: book.reviews,
+                        ),
+                        child: const Text(
+                          'Lihat Selengkapnya',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.blue,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   if (book.reviews.isEmpty)
                     const Text(
@@ -280,7 +301,6 @@ class _BookDetailContent extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: 24),
-                  const Divider(height: 1, color: AppColors.grey),
                 ],
               ),
             ),

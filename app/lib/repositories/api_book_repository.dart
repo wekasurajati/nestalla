@@ -54,7 +54,9 @@ class ApiBookRepository implements BookRepository {
   @override
   Future<List<Book>> searchBooks(String query) async {
     final res = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/books.php?action=search&q=${Uri.encodeComponent(query)}'),
+      Uri.parse(
+        '${ApiConfig.baseUrl}/books.php?search=${Uri.encodeComponent(query)}',
+      ),
     ).timeout(
       const Duration(seconds: 10),
       onTimeout: () => throw Exception('Waktu permintaan habis. Periksa koneksi.'),

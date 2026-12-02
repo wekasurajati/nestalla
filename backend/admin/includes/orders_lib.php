@@ -212,6 +212,24 @@ function admin_update_order_status(PDO $conn, $orderId, $newStatus, $sendEmail, 
         return ['info', 'Status pesanan ' . $no . ' baru saja diubah oleh permintaan lain. Muat ulang halaman untuk melihat status terbaru.', null];
     }
 
+    // Notifikasi in-app untuk user saat status berubah
+    if (!empty($order['user_id'])) {
+        try {
+            $stmt = $conn->prepare("
+                INSERT INTO notifications (user_id, title, message, type, is_read, created_at)
+                VALUES (:uid, :title, :message, :type, 0, NOW())
+            ");
+            $statusLabel = status_label($newStatus);
+            $stmt->bindValue(':uid', (int) $order['user_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':title', 'Status pesanan diperbarui');
+            $stmt->bindValue(':message', "Pesanan #{$no} sekarang {$statusLabel}.");
+            $stmt->bindValue(':type', 'order');
+            $stmt->execute();
+        } catch (Throwable $ex) {
+            error_log('[admin] gagal buat notifikasi ' . $no . ': ' . $ex->getMessage());
+        }
+    }
+
     $msg = 'Status pesanan ' . $no . ' diubah dari "' . status_label($old) . '" menjadi "' . status_label($newStatus) . '".';
     if ($isShip) {
         $msg .= ' Nomor resi: ' . $tracking . '.';

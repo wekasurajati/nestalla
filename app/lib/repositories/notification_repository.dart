@@ -56,6 +56,15 @@ class ApiNotificationRepository {
     );
   }
 
+  Future<void> deleteAll(String token) async {
+    await _request(
+      method: 'DELETE',
+      action: 'delete_all',
+      token: token,
+      fallbackMessage: 'Gagal menghapus semua notifikasi',
+    );
+  }
+
   Future<Map<String, dynamic>> _request({
     required String method,
     required String action,

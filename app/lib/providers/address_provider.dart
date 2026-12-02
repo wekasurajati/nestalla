@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import '../../core/config/api_config.dart';
 import '../../models/address.dart';
 
+const _addressTimeoutSeconds = 10;
+
 class AddressProvider extends ChangeNotifier {
   List<Address> _addresses = [];
   Address? _selectedAddress;
@@ -29,6 +31,9 @@ class AddressProvider extends ChangeNotifier {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
         },
+      ).timeout(
+        const Duration(seconds: _addressTimeoutSeconds),
+        onTimeout: () => throw Exception('Waktu permintaan habis. Periksa koneksi.'),
       );
 
       if (res.statusCode == 200) {
@@ -93,13 +98,16 @@ class AddressProvider extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: body,
+      ).timeout(
+        const Duration(seconds: _addressTimeoutSeconds),
+        onTimeout: () => throw Exception('Waktu permintaan habis. Periksa koneksi.'),
       );
 
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body) as Map<String, dynamic>;
         final data = json['data'] as Map<String, dynamic>;
         final newAddress = Address(
-          id: data['address_id'] ?? 0,
+          id: _parseInt(data['address_id']) ?? 0,
           label: label,
           recipientName: recipientName,
           phone: phone,
@@ -171,6 +179,9 @@ class AddressProvider extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: body,
+      ).timeout(
+        const Duration(seconds: _addressTimeoutSeconds),
+        onTimeout: () => throw Exception('Waktu permintaan habis. Periksa koneksi.'),
       );
 
       if (res.statusCode == 200) {
@@ -220,6 +231,9 @@ class AddressProvider extends ChangeNotifier {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
         },
+      ).timeout(
+        const Duration(seconds: _addressTimeoutSeconds),
+        onTimeout: () => throw Exception('Waktu permintaan habis. Periksa koneksi.'),
       );
 
       if (res.statusCode == 200) {
@@ -256,6 +270,14 @@ class AddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
   static double? _parseDouble(dynamic value) {
     if (value == null) return null;
     if (value is num) return value.toDouble();
@@ -265,7 +287,7 @@ class AddressProvider extends ChangeNotifier {
 
   Address _parseAddress(Map<String, dynamic> json) {
     return Address(
-      id: json['address_id'] ?? json['id'] ?? 0,
+      id: _parseInt(json['address_id'] ?? json['id']) ?? 0,
       label: json['label'] ?? '',
       recipientName: json['recipient_name'] ?? '',
       phone: json['phone'] ?? '',

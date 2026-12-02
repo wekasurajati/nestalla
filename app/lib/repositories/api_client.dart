@@ -21,6 +21,7 @@ Future<Map<String, dynamic>> apiRequest(
   String path, {
   String? token,
   Map<String, dynamic>? body,
+  Duration? timeout,
 }) async {
   final uri = Uri.parse('${ApiConfig.baseUrl}/$path');
   final headers = <String, String>{
@@ -33,7 +34,7 @@ Future<Map<String, dynamic>> apiRequest(
       : http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
 
   final res = await request.timeout(
-    const Duration(seconds: 10),
+    timeout ?? const Duration(seconds: 10),
     onTimeout: () =>
         throw const ApiException('Waktu permintaan habis. Periksa koneksi.'),
   );

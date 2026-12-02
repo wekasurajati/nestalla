@@ -12,13 +12,14 @@ enum WishlistViewMode { grid, list }
 class WishlistProvider extends ChangeNotifier {
   static const _legacyIdsKey = 'wishlist_ids';
   static const _viewModeKey = 'wishlist_view_mode';
-  static const _timeout = Duration(seconds: 10);
+  static const _timeout = Duration(seconds: 5);
 
   final SharedPreferences _prefs;
   final AuthProvider _auth;
   final Set<int> _ids = {};
   WishlistViewMode _viewMode;
   bool _wasLoggedIn;
+  bool _isInitializing = true;
 
   /// Pesan error terakhir dari server/jaringan (null jika tidak ada).
   String? lastError;
@@ -28,7 +29,19 @@ class WishlistProvider extends ChangeNotifier {
       _wasLoggedIn = _auth.isLoggedIn {
     _prefs.remove(_legacyIdsKey); // buang data lokal lama
     _auth.addListener(_onAuthChanged);
-    if (_wasLoggedIn) refresh();
+
+    // Jangan panggil notifyListeners() secara sinkron di constructor.
+    Future.microtask(() async {
+      if (_wasLoggedIn) {
+        try {
+          await refresh();
+        } catch (_) {
+          // biarkan data yang ada
+        }
+      }
+      _isInitializing = false;
+      notifyListeners();
+    });
   }
 
   @override
@@ -42,6 +55,8 @@ class WishlistProvider extends ChangeNotifier {
   WishlistViewMode get viewMode => _viewMode;
 
   bool contains(int id) => _ids.contains(id);
+
+  bool get isInitializing => _isInitializing;
 
   Uri _uri([String query = '']) =>
       Uri.parse('${ApiConfig.baseUrl}/wishlist.php$query');

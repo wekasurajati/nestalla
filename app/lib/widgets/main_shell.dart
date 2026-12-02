@@ -37,6 +37,7 @@ class _BottomNavBar extends StatelessWidget {
 
   static const _tabs = <_TabSpec>[
     _TabSpec('Beranda', CupertinoIcons.house, CupertinoIcons.house_fill),
+    _TabSpec('Katalog', CupertinoIcons.book, CupertinoIcons.book_fill),
     _TabSpec('Pesanan', CupertinoIcons.doc_text, CupertinoIcons.doc_text_fill),
     _TabSpec('Favorit', CupertinoIcons.heart, CupertinoIcons.heart_fill),
     _TabSpec('Akun', CupertinoIcons.person, CupertinoIcons.person_fill),

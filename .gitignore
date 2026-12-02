@@ -3,22 +3,31 @@
 .packages
 build/
 doc/api/
-
 .flutter-plugins
 .flutter-plugins-dependencies
 
-# Environment
-.env*
+# Android signing
+android/key.properties
+*.jks
+*.keystore
 
-# IDE
+# Environment & rahasia
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+
+# IDE & tool lokal
 .idea/
 *.iml
 .vscode/
+backend/.agents/
+backend/.opencode/
+backend/skills-lock.json
 
 # Backend
-backend/config/database.php
-backend/config/email.php
-backend/image/*
-!backend/image/.gitkeep
 backend/test-*.php
-.env
+backend/tes*.php
+backend/image/avatars/*
+!backend/image/avatars/.gitkeep

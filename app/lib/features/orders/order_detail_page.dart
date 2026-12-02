@@ -8,6 +8,7 @@ import '../../core/theme/app_radius.dart';
 import '../../core/utils/currency.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/order_repository.dart' show OrderRepository;
+import '../../widgets/book_cover.dart';
 import '../checkout/payment_webview_page.dart';
 import '../checkout/widgets/section_card.dart';
 import 'api_order_repository.dart';
@@ -107,23 +108,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
-  Future<void> _cancelOrder(Order order) async {
-    final repository = context.read<OrderRepository>();
-    if (repository case ApiOrderRepository apiRepo) {
-      final ok = await _confirm(
-        title: 'Batalkan pesanan?',
-        message: 'Pesanan yang dibatalkan tidak dapat dikembalikan.',
-        cancelLabel: 'Tidak',
-        okLabel: 'Ya, batalkan',
-      );
-      if (!ok) return;
-      await _run(
-        () => apiRepo.cancelOrder(order.id),
-        'Pesanan berhasil dibatalkan',
-      );
-    }
-  }
-
   Future<void> _confirmReceived(Order order) async {
     final repository = context.read<OrderRepository>();
     if (repository case ApiOrderRepository apiRepo) {
@@ -164,15 +148,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
 
     final Widget? button = switch (order.status) {
-      OrderStatus.packed => OutlinedButton(
-        onPressed: _busy ? null : () => _cancelOrder(order),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.red,
-          side: const BorderSide(color: Colors.red),
-          minimumSize: const Size.fromHeight(52),
-        ),
-        child: const Text('Batalkan Pesanan'),
-      ),
+      OrderStatus.packed => null,
       OrderStatus.shipped => ElevatedButton(
         onPressed: _busy ? null : () => _confirmReceived(order),
         style: filled,
@@ -260,39 +236,44 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
               const SizedBox(height: 12),
               SectionCard(
-                title: 'Item Pesanan',
+                title: 'Ringkasan Pesanan',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ...order.items.map(
-                      (item) => _ItemRow(
-                        title: item.title,
-                        quantity: item.quantity,
-                        price: item.price,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              SectionCard(
-                title: 'Ringkasan Biaya',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _AmountRow(
-                      label: 'Subtotal',
-                      value: order.totalAmount - order.shippingCost,
-                    ),
-                    if (order.shippingCost > 0) ...[
-                      const SizedBox(height: 4),
-                      _AmountRow(
-                        label: 'Biaya Pengiriman',
-                        value: order.shippingCost,
-                      ),
+                    for (final item in order.items) ...[
+                      _OrderItemRow(item: item),
+                      const SizedBox(height: 12),
                     ],
                     const SizedBox(height: 8),
-                    _AmountRow(
+                    _OrderAmountRow(
+                      label: 'Subtotal',
+                      value: order.items.fold<int>(
+                        0,
+                        (sum, item) => sum + item.price * item.quantity,
+                      ),
+                    ),
+                    if (order.discountAmount > 0) ...[
+                      const SizedBox(height: 4),
+                      _OrderAmountRow(
+                        label: 'Diskon',
+                        value: order.discountAmount,
+                        negative: true,
+                      ),
+                    ],
+                    if (order.tax > 0) ...[
+                      const SizedBox(height: 4),
+                      _OrderAmountRow(label: 'Pajak', value: order.tax),
+                    ],
+                    const SizedBox(height: 4),
+                    _OrderAmountRow(
+                      label: 'Ongkos Kirim',
+                      value: order.shippingCost,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1, color: AppColors.backCircle),
+                    ),
+                    _OrderAmountRow(
                       label: 'Total',
                       value: order.totalAmount,
                       bold: true,
@@ -471,15 +452,72 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _AmountRow extends StatelessWidget {
+class _OrderItemRow extends StatelessWidget {
+  final OrderItem item;
+
+  const _OrderItemRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final lineTotal = item.price * item.quantity;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BookCover(
+          image: item.image,
+          width: 56,
+          height: 84,
+          showShadow: false,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.dark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Jumlah : ${item.quantity}',
+                style: const TextStyle(fontSize: 10, color: AppColors.dark),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          formatRupiah(lineTotal),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.dark,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrderAmountRow extends StatelessWidget {
   final String label;
   final int value;
   final bool bold;
+  final bool negative;
 
-  const _AmountRow({
+  const _OrderAmountRow({
     required this.label,
     required this.value,
     this.bold = false,
+    this.negative = false,
   });
 
   @override
@@ -489,71 +527,17 @@ class _AmountRow extends StatelessWidget {
       children: [
         Text(
           label,
+          style: const TextStyle(fontSize: 12, color: AppColors.dark),
+        ),
+        Text(
+          negative ? '-${formatRupiah(value)}' : formatRupiah(value),
           style: TextStyle(
-            fontSize: bold ? 13 : 12,
+            fontSize: bold ? 14 : 12,
             fontWeight: bold ? FontWeight.bold : FontWeight.normal,
             color: bold ? AppColors.dark : AppColors.backCircle,
           ),
         ),
-        Text(
-          formatRupiah(value),
-          style: TextStyle(
-            fontSize: bold ? 14 : 12,
-            fontWeight: bold ? FontWeight.bold : FontWeight.w600,
-            color: bold ? AppColors.dark : AppColors.backCircle,
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _ItemRow extends StatelessWidget {
-  final String title;
-  final int quantity;
-  final int price;
-
-  const _ItemRow({
-    required this.title,
-    required this.quantity,
-    required this.price,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.dark,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Qty ${quantity}  •  ${formatRupiah(price * quantity)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.backCircle,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

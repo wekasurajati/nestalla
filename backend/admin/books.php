@@ -31,10 +31,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
     exit;
 }
 
+// ---------- Auto matikan label "Baru" setelah 7 hari ----------
+$conn->prepare(
+    'UPDATE books SET is_new = 0 WHERE is_new = 1 AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
+)->execute();
+
 $books = db_rows(
     $conn,
-    'SELECT book_id, title, author, category, price, old_price, stock, rating, image, is_featured, is_new, is_discount
-     FROM books ORDER BY created_at DESC, book_id DESC'
+    'SELECT b.book_id, b.title, b.author, b.category, b.price, b.old_price, b.stock, b.image, b.is_featured, b.is_new, b.is_discount,
+            COALESCE(ROUND(AVG(t.rating), 2), 0) AS rating
+     FROM books b
+     LEFT JOIN testimonials t ON t.book_id = b.book_id
+     GROUP BY b.book_id
+     ORDER BY b.created_at DESC, b.book_id DESC'
 );
 
 $page_title = 'Buku';

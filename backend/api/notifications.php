@@ -107,6 +107,16 @@ if ($method === 'GET' && $action === 'list') {
     } catch (Exception $e) {
         sendError('Gagal menghapus notifikasi: ' . $e->getMessage(), 500);
     }
+} elseif ($method === 'DELETE' && $action === 'delete_all') {
+    try {
+        $stmt = $conn->prepare("DELETE FROM notifications WHERE user_id = :uid");
+        $stmt->bindValue(':uid', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $deleted = $stmt->rowCount();
+        sendSuccess('Semua notifikasi dihapus', ['deleted' => (int) $deleted]);
+    } catch (Exception $e) {
+        sendError('Gagal menghapus semua notifikasi: ' . $e->getMessage(), 500);
+    }
 } elseif ($method === 'POST' && $action === 'create') {
     $data = requestJson();
     $title = trim($data['title'] ?? '');

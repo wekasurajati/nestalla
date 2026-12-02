@@ -123,7 +123,12 @@ class _WishlistPageState extends State<WishlistPage> {
         const horizontalPadding = 32.0;
         const crossAxisSpacing = 10.0;
         const mainAxisSpacing = 16.0;
-        const columns = 3;
+
+        final columns = switch (constraints.maxWidth) {
+          < 600 => 2,
+          < 900 => 3,
+          _ => 4,
+        };
 
         final textScale = MediaQuery.textScalerOf(context)
             .scale(1.0)

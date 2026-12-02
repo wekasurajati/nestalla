@@ -65,29 +65,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="stylesheet" href="../assets/adminlte/plugins/fontawesome-free/css/all.min.css">
     <style>
         *{box-sizing:border-box}
-        body{margin:0;min-height:100vh;display:flex;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#1E2A44;background:#fff}
+        body{margin:0;min-height:100vh;display:flex;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#152236;background:#F4F7FB}
         .hero{flex:1.1;color:#fff;padding:3rem 3.5rem;display:flex;flex-direction:column;justify-content:space-between;
-              background:radial-gradient(900px 500px at 10% 0%,#3066BE 0%,rgba(48,102,190,0) 60%),linear-gradient(160deg,#12294F,#1B3A6B)}
+              background:radial-gradient(900px 500px at 10% 0%,#2F63B8 0%,rgba(47,99,184,0) 60%),linear-gradient(160deg,#0E233F,#1B3A6B)}
         .plate{display:inline-block;background:#fff;border-radius:18px;padding:.9rem 1.3rem;box-shadow:0 14px 34px rgba(0,0,0,.22)}
         .plate img{display:block;height:48px;width:auto}
         .mlogo{display:none;margin:0 0 1.5rem}
         .mlogo img{height:44px;width:auto}
-        .hero h1{font-size:2.3rem;line-height:1.15;margin:0 0 .8rem;letter-spacing:-.02em;font-weight:800}
+        .hero h1{font-size:2.3rem;line-height:1.15;margin:0 0 .8rem;letter-spacing:-.02em;font-weight:800;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
         .hero p{margin:0;max-width:30rem;opacity:.8;line-height:1.6}
         .hero small{opacity:.6}
         .panel{flex:1;display:flex;align-items:center;justify-content:center;padding:2rem}
-        .box{width:100%;max-width:380px}
-        .box h2{margin:0 0 .3rem;font-size:1.6rem;font-weight:800;letter-spacing:-.02em;color:#12294F}
-        .box .sub{margin:0 0 1.6rem;color:#6B778F}
-        label{display:block;font-size:.82rem;font-weight:700;margin:0 0 .4rem;color:#3B4763}
+        .box{width:100%;max-width:380px;background:#fff;border-radius:18px;padding:2rem;box-shadow:0 20px 40px rgba(14,35,63,.10)}
+        .box h2{margin:0 0 .3rem;font-size:1.6rem;font-weight:800;letter-spacing:-.02em;color:#0E233F;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+        .box .sub{margin:0 0 1.6rem;color:#5B677C}
+        label{display:block;font-size:.82rem;font-weight:800;margin:0 0 .4rem;color:#3B4763;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
         .field{position:relative;margin-bottom:1.1rem}
         .field i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#8793AB}
         .field input{width:100%;padding:.8rem 1rem .8rem 2.6rem;border:1px solid #D9E0EC;border-radius:12px;font:inherit;outline:0;background:#fff}
-        .field input:focus{border-color:#3066BE;box-shadow:0 0 0 4px rgba(48,102,190,.14)}
-        button{width:100%;border:0;border-radius:12px;padding:.9rem;font:inherit;font-weight:700;color:#fff;cursor:pointer;
-               background:linear-gradient(135deg,#1B3A6B,#3066BE);box-shadow:0 10px 22px rgba(27,58,107,.28)}
-        button:hover{filter:brightness(1.06)}
-        .err{background:#FBE5E3;color:#A32B26;border-radius:12px;padding:.75rem 1rem;margin-bottom:1.1rem;font-size:.9rem}
+        .field input:focus{border-color:#2F63B8;box-shadow:0 0 0 4px rgba(47,99,184,.12)}
+        button{width:100%;border:0;border-radius:12px;padding:.9rem;font:inherit;font-weight:800;color:#fff;cursor:pointer;
+               background:linear-gradient(135deg,#1B3A6B,#2F63B8);box-shadow:0 10px 22px rgba(27,58,107,.28);transition:150ms ease}
+        button:hover{filter:brightness(1.06);transform:translateY(-1px)}
+        button:active{transform:translateY(0)}
+        .err{background:#FBE9E8;color:#B33A34;border-radius:12px;padding:.75rem 1rem;margin-bottom:1.1rem;font-size:.9rem}
         @media(max-width:860px){.hero{display:none}.mlogo{display:block}}
     </style>
 </head>

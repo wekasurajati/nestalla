@@ -73,37 +73,22 @@ class _CatalogPageState extends State<CatalogPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(
-                  children: [
-                    const Text(
-                      'Kategori',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.dark,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _GenreChip(
+                        label: 'Semua',
+                        isSelected: _selectedGenre == null,
+                        onTap: () => setState(() => _selectedGenre = null),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _GenreChip(
-                              label: 'Semua',
-                              isSelected: _selectedGenre == null,
-                              onTap: () => setState(() => _selectedGenre = null),
-                            ),
-                            ...genres.map((g) => _GenreChip(
-                              label: g,
-                              isSelected: _selectedGenre == g,
-                              onTap: () => setState(() => _selectedGenre = g),
-                            )),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                      ...genres.map((g) => _GenreChip(
+                        label: g,
+                        isSelected: _selectedGenre == g,
+                        onTap: () => setState(() => _selectedGenre = g),
+                      )),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
