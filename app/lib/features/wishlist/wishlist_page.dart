@@ -78,7 +78,7 @@ class _WishlistPageState extends State<WishlistPage> {
                     .where((book) => book.category == selectedCategory)
                     .toList();
 
-              return Column(
+          return Column(
             children: [
               HomeGenreFilter(
                 genres: categories,
@@ -120,8 +120,8 @@ class _WishlistPageState extends State<WishlistPage> {
   Widget _buildGrid(List<Book> books) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const horizontalPadding = 32.0;
-        const crossAxisSpacing = 10.0;
+        const sidePadding = 16.0;
+        const crossAxisSpacing = 12.0;
         const mainAxisSpacing = 16.0;
 
         final columns = switch (constraints.maxWidth) {
@@ -130,29 +130,33 @@ class _WishlistPageState extends State<WishlistPage> {
           _ => 4,
         };
 
-        final textScale = MediaQuery.textScalerOf(context)
-            .scale(1.0)
-            .clamp(1.0, 1.6);
-        final detailsHeight = 120.0 + 20.0 * textScale;
-
+        // Lebar sel dihitung dari lebar layar, lalu tinggi sel = cover (2:3)
+        // + tinggi detail yang sama dengan isi WishlistCard. Dengan
+        // mainAxisExtent, tidak ada ruang kosong di bawah kartu.
         final itemWidth =
             (constraints.maxWidth -
-                horizontalPadding -
+                sidePadding * 2 -
                 crossAxisSpacing * (columns - 1)) /
             columns;
-        final coverHeight = itemWidth * 3 / 2;
-        final itemHeight = coverHeight + detailsHeight;
+        final itemHeight =
+            itemWidth * 3 / 2 + WishlistCard.detailsHeight(context);
 
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            sidePadding,
+            8,
+            sidePadding,
+            24,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: crossAxisSpacing,
             mainAxisSpacing: mainAxisSpacing,
-            childAspectRatio: itemWidth / itemHeight,
+            mainAxisExtent: itemHeight,
           ),
           itemCount: books.length,
-          itemBuilder: (context, index) => WishlistCard(book: books[index]),
+          itemBuilder: (context, index) =>
+              WishlistCard(book: books[index], expand: true),
         );
       },
     );
