@@ -5,10 +5,11 @@ use PHPMailer\PHPMailer\Exception;
 require_once __DIR__ . '/../PHPMailer/src/Exception.php';
 require_once __DIR__ . '/../PHPMailer/src/PHPMailer.php';
 require_once __DIR__ . '/../PHPMailer/src/SMTP.php';
+require_once __DIR__ . '/env.php';
 
-// Load environment variables from backend/.env (simple parser, no external library)
+// Load environment variables dari .env (lokasi dicari oleh env_path() di env.php)
 function loadEnv($path) {
-    if (!file_exists($path)) {
+    if (!$path || !file_exists($path)) {
         return;
     }
     $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -32,14 +33,19 @@ function loadEnv($path) {
     }
 }
 
-loadEnv(__DIR__ . '/../.env');
+loadEnv(env_path());
 
 class EmailService {
     private $mailer;
-    
+    private $appUrl;
+
     public function __construct() {
         $this->mailer = new PHPMailer(true);
-        
+        $this->mailer->CharSet = 'UTF-8';
+
+        // Base URL untuk tombol/link di email. Isi APP_URL di .env (contoh: https://domainmu.my.id)
+        $this->appUrl = rtrim(getenv('APP_URL') ?: 'http://localhost/letterbook', '/');
+
         try {
             // SMTP Configuration (Gmail)
             $this->mailer->isSMTP();
@@ -47,91 +53,114 @@ class EmailService {
             $this->mailer->SMTPAuth = true;
             $this->mailer->Username = getenv('SMTP_USERNAME');
             $this->mailer->Password = getenv('SMTP_PASSWORD');
-            $this->mailer->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+            $this->mailer->SMTPSecure = (getenv('SMTP_SECURE') === 'ssl')
+                ? PHPMailer::ENCRYPTION_SMTPS
+                : PHPMailer::ENCRYPTION_STARTTLS;
             $this->mailer->Port = (int)(getenv('SMTP_PORT') ?: 587);
-            
+
             // Sender info
             $this->mailer->setFrom(getenv('SMTP_FROM_EMAIL') ?: 'noreply@nestalla.com', 'Nestalla');
             $this->mailer->isHTML(true);
-            
+
         } catch (Exception $e) {
             error_log("Email configuration error: " . $e->getMessage());
         }
     }
-    
+
     // Send welcome email
     public function sendWelcomeEmail($to_email, $to_name) {
         try {
             $this->mailer->clearAddresses();
             $this->mailer->addAddress($to_email, $to_name);
-            
+
             $this->mailer->Subject = 'Welcome to Letterbook! 📚';
             $this->mailer->Body = $this->getWelcomeTemplate($to_name);
-            
+
             return $this->mailer->send();
         } catch (Exception $e) {
             error_log("Failed to send welcome email: " . $e->getMessage());
             return false;
         }
     }
-    
+
     // Send order confirmation
     public function sendOrderConfirmation($to_email, $to_name, $order_number, $total_amount, $items) {
         try {
             $this->mailer->clearAddresses();
             $this->mailer->addAddress($to_email, $to_name);
-            
+
             $this->mailer->Subject = 'Order Confirmation - ' . $order_number;
             $this->mailer->Body = $this->getOrderTemplate($to_name, $order_number, $total_amount, $items);
-            
+
             return $this->mailer->send();
         } catch (Exception $e) {
             error_log("Failed to send order confirmation: " . $e->getMessage());
             return false;
         }
     }
-    
+
     // Send order status update
     public function sendOrderStatusUpdate($to_email, $to_name, $order_number, $status) {
         try {
             $this->mailer->clearAddresses();
             $this->mailer->addAddress($to_email, $to_name);
-            
+
             $status_messages = [
                 'processing' => 'Your order is being processed',
                 'shipped' => 'Your order has been shipped!',
                 'completed' => 'Your order is completed!',
                 'cancelled' => 'Your order has been cancelled'
             ];
-            
+            $status_message = $status_messages[$status] ?? 'Your order status has been updated';
+
             $this->mailer->Subject = 'Order Update - ' . $order_number;
-            $this->mailer->Body = $this->getStatusUpdateTemplate($to_name, $order_number, $status, $status_messages[$status]);
-            
+            $this->mailer->Body = $this->getStatusUpdateTemplate($to_name, $order_number, $status, $status_message);
+
             return $this->mailer->send();
         } catch (Exception $e) {
             error_log("Failed to send status update: " . $e->getMessage());
             return false;
         }
     }
-    
+
     // Send password changed notification
     public function sendPasswordChangedEmail($to_email, $to_name) {
         try {
             $this->mailer->clearAddresses();
             $this->mailer->addAddress($to_email, $to_name);
-            
+
             $this->mailer->Subject = 'Password Changed - Letterbook';
             $this->mailer->Body = $this->getPasswordChangedTemplate($to_name);
-            
+
             return $this->mailer->send();
         } catch (Exception $e) {
             error_log("Failed to send password changed email: " . $e->getMessage());
             return false;
         }
     }
-    
-    // Email Templates
+
+    // Send OTP email for password reset
+    public function sendOtpEmail($to_email, $to_name, $otp, $expires_in_minutes = 10) {
+        try {
+            $this->mailer->clearAddresses();
+            $this->mailer->addAddress($to_email, $to_name);
+
+            $this->mailer->Subject = 'Kode Verifikasi Reset Kata Sandi - Nestalla';
+            $this->mailer->Body = $this->getOtpTemplate($to_name, $otp, $expires_in_minutes);
+
+            return $this->mailer->send();
+        } catch (Exception $e) {
+            error_log("Failed to send OTP email: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    // ===================== Email Templates =====================
+
     private function getWelcomeTemplate($name) {
+        $name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $url = $this->appUrl . '/index.html';
+
         return "
         <!DOCTYPE html>
         <html>
@@ -154,7 +183,7 @@ class EmailService {
                     <h2>Hi $name,</h2>
                     <p>Thank you for joining Letterbook! We're excited to have you as part of our reading community.</p>
                     <p>Start exploring our collection of amazing books and enjoy your reading journey with us!</p>
-                    <a href='http://localhost/letterbook/index.html' class='button'>Start Shopping</a>
+                    <a href='$url' class='button'>Start Shopping</a>
                     <p style='margin-top: 30px;'>Happy reading!</p>
                 </div>
                 <div class='footer'>
@@ -165,17 +194,22 @@ class EmailService {
         </html>
         ";
     }
-    
+
     private function getOrderTemplate($name, $order_number, $total, $items) {
+        $name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $order_number = htmlspecialchars($order_number, ENT_QUOTES, 'UTF-8');
+
         $items_html = '';
         foreach ($items as $item) {
+            $title = htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8');
+            $qty = (int)$item['quantity'];
             $items_html .= "<tr>
-                <td style='padding: 10px; border-bottom: 1px solid #ddd;'>{$item['title']}</td>
-                <td style='padding: 10px; border-bottom: 1px solid #ddd; text-align: center;'>{$item['quantity']}</td>
+                <td style='padding: 10px; border-bottom: 1px solid #ddd;'>$title</td>
+                <td style='padding: 10px; border-bottom: 1px solid #ddd; text-align: center;'>$qty</td>
                 <td style='padding: 10px; border-bottom: 1px solid #ddd; text-align: right;'>Rp" . number_format($item['price'], 0, ',', '.') . "</td>
             </tr>";
         }
-        
+
         return "
         <!DOCTYPE html>
         <html>
@@ -199,11 +233,11 @@ class EmailService {
                 <div class='content'>
                     <h2>Hi $name,</h2>
                     <p>Thank you for your order! We've received your order and will process it soon.</p>
-                    
+
                     <div class='order-box'>
                         <h3>Order Details</h3>
                         <p><strong>Order Number:</strong> $order_number</p>
-                        
+
                         <table>
                             <thead>
                                 <tr style='background: #f0f0f0;'>
@@ -216,12 +250,12 @@ class EmailService {
                                 $items_html
                             </tbody>
                         </table>
-                        
+
                         <div class='total'>
                             Total: Rp" . number_format($total, 0, ',', '.') . "
                         </div>
                     </div>
-                    
+
                     <p>We'll send you another email when your order is shipped.</p>
                 </div>
                 <div class='footer'>
@@ -232,45 +266,50 @@ class EmailService {
         </html>
         ";
     }
-    
+
     private function getStatusUpdateTemplate($name, $order_number, $status, $message) {
-    // Status styling
-    $status_config = [
-        'pending' => [
-            
-            'color' => '#ffc107',
-            'bg' => '#fff3cd',
-            'title' => 'Order Pending'
-        ],
-        'processing' => [
-            
-            'color' => '#17a2b8',
-            'bg' => '#d1ecf1',
-            'title' => 'Processing Your Order'
-        ],
-        'shipped' => [
-            
-            'color' => '#007bff',
-            'bg' => '#cce5ff',
-            'title' => 'Order Shipped!'
-        ],
-        'completed' => [
-            'emoji' => '✅',
-            'color' => '#28a745',
-            'bg' => '#d4edda',
-            'title' => 'Order Completed!'
-        ],
-        'cancelled' => [
-            
-            'color' => '#dc3545',
-            'bg' => '#f8d7da',
-            'title' => 'Order Cancelled'
-        ]
-    ];
-    
-    $config = $status_config[$status] ?? $status_config['processing'];
-    
-    return "
+        $name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $order_number = htmlspecialchars($order_number, ENT_QUOTES, 'UTF-8');
+        $url = $this->appUrl . '/orders.html';
+
+        // Status styling
+        $status_config = [
+            'pending' => [
+                'emoji' => '⏳',
+                'color' => '#ffc107',
+                'bg' => '#fff3cd',
+                'title' => 'Order Pending'
+            ],
+            'processing' => [
+                'emoji' => '⚙️',
+                'color' => '#17a2b8',
+                'bg' => '#d1ecf1',
+                'title' => 'Processing Your Order'
+            ],
+            'shipped' => [
+                'emoji' => '📦',
+                'color' => '#007bff',
+                'bg' => '#cce5ff',
+                'title' => 'Order Shipped!'
+            ],
+            'completed' => [
+                'emoji' => '✅',
+                'color' => '#28a745',
+                'bg' => '#d4edda',
+                'title' => 'Order Completed!'
+            ],
+            'cancelled' => [
+                'emoji' => '❌',
+                'color' => '#dc3545',
+                'bg' => '#f8d7da',
+                'title' => 'Order Cancelled'
+            ]
+        ];
+
+        $config = $status_config[$status] ?? $status_config['processing'];
+        $config['emoji'] = $config['emoji'] ?? '';
+
+        return "
     <!DOCTYPE html>
     <html lang='en'>
     <head>
@@ -279,8 +318,8 @@ class EmailService {
         <title>Order Update - Letterbook</title>
         <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
                 background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
                 padding: 40px 20px;
             }
@@ -416,11 +455,6 @@ class EmailService {
                 font-size: 16px;
                 margin: 20px 0;
                 box-shadow: 0 5px 15px rgba(238, 108, 141, 0.3);
-                transition: transform 0.3s ease;
-            }
-            .cta-button:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 7px 20px rgba(238, 108, 141, 0.4);
             }
             .divider {
                 height: 1px;
@@ -442,21 +476,6 @@ class EmailService {
                 text-decoration: none;
                 margin: 0 10px;
             }
-            .social-links {
-                margin: 20px 0;
-            }
-            .social-links a {
-                display: inline-block;
-                width: 40px;
-                height: 40px;
-                background: #ee6c8d;
-                color: white;
-                border-radius: 50%;
-                line-height: 40px;
-                margin: 0 5px;
-                text-decoration: none;
-                font-size: 18px;
-            }
             @media only screen and (max-width: 600px) {
                 .email-container { border-radius: 0; }
                 .content { padding: 30px 20px; }
@@ -470,22 +489,22 @@ class EmailService {
         <div class='email-container'>
             <!-- Header -->
             <div class='header'>
-                <div class='logo'></div>
+                <div class='logo'>📚</div>
                 <h1>Letterbook</h1>
                 <p style='font-size: 14px; opacity: 0.9;'>Your Digital Library</p>
             </div>
-            
+
             <!-- Content -->
             <div class='content'>
-                <div class='greeting'>Hi $name! </div>
-                
+                <div class='greeting'>Hi $name!</div>
+
                 <!-- Status Card -->
                 <div class='status-card'>
                     <span class='status-emoji'>{$config['emoji']}</span>
                     <div class='status-title'>{$config['title']}</div>
                     <div class='status-message'>$message</div>
                 </div>
-                
+
                 <!-- Order Info -->
                 <div class='order-info'>
                     <div class='order-info-row'>
@@ -501,7 +520,7 @@ class EmailService {
                         <span class='order-info-value'>" . date('M d, Y - H:i') . "</span>
                     </div>
                 </div>
-                
+
                 <!-- Timeline -->
                 <div class='timeline'>
                     <div class='timeline-title'>Order Progress</div>
@@ -522,43 +541,37 @@ class EmailService {
                         <div class='timeline-text " . ($status == 'completed' ? 'active' : '') . "'>Completed</div>
                     </div>
                 </div>
-                
+
                 <div class='divider'></div>
-                
+
                 <!-- CTA Button -->
                 <div style='text-align: center;'>
-                    <a href='http://localhost/letterbook/orders.html' class='cta-button'>
+                    <a href='$url' class='cta-button'>
                         View Order Details
                     </a>
                 </div>
-                
+
                 <p style='text-align: center; color: #666; font-size: 14px; margin-top: 20px;'>
                     Need help? Contact us at <a href='mailto:support@letterbook.com' style='color: #ee6c8d; text-decoration: none;'>support@letterbook.com</a>
                 </p>
             </div>
-            
+
             <!-- Footer -->
             <div class='footer'>
-                <div class='social-links'>
-                    <a href='#'></a>
-                    <a href='#'></a>
-                    <a href='#'></a>
-                </div>
-                
                 <div class='footer-links'>
-                    <a href='#'>About Us</a> 
-                    <a href='#'>FAQs</a> 
+                    <a href='#'>About Us</a>
+                    <a href='#'>FAQs</a>
                     <a href='#'>Contact</a>
                 </div>
-                
+
                 <p style='margin-top: 15px;'>
                     <strong>Letterbook</strong><br>
                     UNESA Ketintang Campus<br>
                     Surabaya, East Java, Indonesia
                 </p>
-                
+
                 <p style='margin-top: 15px; font-size: 12px; color: #999;'>
-                     2025 Letterbook. All rights reserved.<br>
+                    &copy; 2025 Letterbook. All rights reserved.<br>
                     You're receiving this email because you placed an order with us.
                 </p>
             </div>
@@ -566,9 +579,11 @@ class EmailService {
     </body>
     </html>
     ";
-}
-    
+    }
+
     private function getPasswordChangedTemplate($name) {
+        $name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+
         return "
         <!DOCTYPE html>
         <html>
@@ -585,17 +600,17 @@ class EmailService {
         <body>
             <div class='container'>
                 <div class='header'>
-                    <h1> Password Changed</h1>
+                    <h1>Password Changed</h1>
                 </div>
                 <div class='content'>
                     <h2>Hi $name,</h2>
                     <p>Your password has been successfully changed.</p>
-                    
+
                     <div class='warning-box'>
-                        <strong> Security Notice:</strong><br>
+                        <strong>Security Notice:</strong><br>
                         If you didn't make this change, please contact us immediately.
                     </div>
-                    
+
                     <p>Your account security is important to us.</p>
                 </div>
                 <div class='footer'>
@@ -607,23 +622,11 @@ class EmailService {
         ";
     }
 
-    // Send OTP email for password reset
-    public function sendOtpEmail($to_email, $to_name, $otp, $expires_in_minutes = 10) {
-        try {
-            $this->mailer->clearAddresses();
-            $this->mailer->addAddress($to_email, $to_name);
-            
-            $this->mailer->Subject = 'Kode Verifikasi Reset Kata Sandi - Nestalla';
-            $this->mailer->Body = $this->getOtpTemplate($to_name, $otp, $expires_in_minutes);
-            
-            return $this->mailer->send();
-        } catch (Exception $e) {
-            error_log("Failed to send OTP email: " . $e->getMessage());
-            return false;
-        }
-    }
-
     private function getOtpTemplate($name, $otp, $expires_in_minutes) {
+        $name = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $otp = htmlspecialchars($otp, ENT_QUOTES, 'UTF-8');
+        $expires_in_minutes = (int)$expires_in_minutes;
+
         return "
         <!DOCTYPE html>
         <html>
@@ -648,17 +651,17 @@ class EmailService {
                     <h2>Hi $name,</h2>
                     <p>Kami menerima permintaan untuk mengatur ulang kata sandi akun Nestalla Anda.</p>
                     <p>Gunakan kode verifikasi berikut untuk melanjutkan:</p>
-                    
+
                     <div class='otp-box'>
                         <div class='otp-code'>$otp</div>
                     </div>
-                    
+
                     <p><strong>Kode ini berlaku selama $expires_in_minutes menit.</strong></p>
-                    
+
                     <div class='warning-box'>
                         <strong>Peringatan:</strong> Jangan membagikan kode verifikasi ini kepada siapa pun. Nestalla tidak akan pernah meminta kode ini melalui telepon, chat, atau media sosial.
                     </div>
-                    
+
                     <p>Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini atau hubungi kami segera.</p>
                 </div>
                 <div class='footer'>
@@ -671,4 +674,3 @@ class EmailService {
     }
 
 }
-?>
