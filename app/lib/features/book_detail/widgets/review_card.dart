@@ -56,13 +56,11 @@ class ReviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           RatingStars(rating: review.rating, size: 13),
           const SizedBox(height: 8),
-          Expanded(
-            child: Text(
-              review.comment,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: AppColors.dark),
-            ),
+          Text(
+            review.comment,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: AppColors.dark),
           ),
         ],
       ),

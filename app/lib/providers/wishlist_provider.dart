@@ -83,6 +83,10 @@ class WishlistProvider extends ChangeNotifier {
     if (!_auth.isLoggedIn) return;
     try {
       final res = await http.get(_uri(), headers: _headers).timeout(_timeout);
+      if (res.statusCode == 401) {
+        await _auth.clearToken();
+        return;
+      }
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (body['status'] != 'success') return;
       final items = (body['data']['items'] as List)

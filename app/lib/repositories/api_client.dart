@@ -34,7 +34,7 @@ Future<Map<String, dynamic>> apiRequest(
       : http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
 
   final res = await request.timeout(
-    timeout ?? const Duration(seconds: 10),
+    timeout ?? const Duration(seconds: 15),
     onTimeout: () =>
         throw const ApiException('Waktu permintaan habis. Periksa koneksi.'),
   );
@@ -42,6 +42,8 @@ Future<Map<String, dynamic>> apiRequest(
   Map<String, dynamic> json;
   try {
     json = jsonDecode(res.body) as Map<String, dynamic>;
+  } on FormatException {
+    throw ApiException('Respons server tidak valid (bukan JSON)', res.statusCode);
   } catch (_) {
     throw ApiException('Respons server tidak valid', res.statusCode);
   }

@@ -1,7 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-class SplashPage extends StatelessWidget {
+import '../../providers/auth_provider.dart';
+
+class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
+
+  @override
+  State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage> {
+  @override
+  void initState() {
+    super.initState();
+    _checkAuth();
+  }
+
+  Future<void> _checkAuth() async {
+    final auth = context.read<AuthProvider>();
+
+    // Safety timeout: jika start-up belum selesai dalam 10 detik, paksa navigasi.
+    final timeout = Future<void>.delayed(const Duration(seconds: 10));
+
+    // Tunggu inisialisasi auth selesai atau timeout.
+    await Future.any([
+      _waitForInitializing(auth),
+      timeout,
+    ]);
+
+    if (!mounted) return;
+    if (auth.isLoggedIn) {
+      context.go('/home');
+    } else {
+      context.go('/login');
+    }
+  }
+
+  Future<void> _waitForInitializing(AuthProvider auth) async {
+    while (auth.isInitializing) {
+      await Future.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -24,7 +24,13 @@ class AuthProvider extends ChangeNotifier {
   AuthProvider(this._prefs, this._repo) {
     _token = _prefs.getString(_tokenKey);
     final raw = _prefs.getString(_userKey);
-    if (raw != null) _user = jsonDecode(raw) as Map<String, dynamic>;
+    if (raw != null) {
+      try {
+        _user = jsonDecode(raw) as Map<String, dynamic>;
+      } catch (_) {
+        _user = null;
+      }
+    }
 
     // Jangan panggil notifyListeners() secara sinkron di constructor.
     // Gunakan Future.microtask agar inisialisasi selesai terlebih dahulu.
@@ -201,5 +207,14 @@ class AuthProvider extends ChangeNotifier {
         await _repo.logout(tokenLama).timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
+  }
+
+  /// Hapus token dan user yang tersimpan (dipakai saat token tidak valid / 401).
+  Future<void> clearToken() async {
+    _token = null;
+    _user = null;
+    await _prefs.remove(_tokenKey);
+    await _prefs.remove(_userKey);
+    notifyListeners();
   }
 }

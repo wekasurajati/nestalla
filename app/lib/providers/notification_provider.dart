@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/app_notification.dart';
 import '../features/notifications/models/order_notification.dart';
 import '../repositories/notification_repository.dart';
+import '../repositories/api_client.dart';
 import '../features/orders/api_order_repository.dart';
 import 'auth_provider.dart';
 
@@ -87,6 +88,11 @@ class NotificationProvider extends ChangeNotifier {
         ..clear()
         ..addAll(fetched);
       _items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        await _auth.clearToken();
+      }
+      _error = _message(e);
     } catch (e) {
       _error = _message(e);
     } finally {

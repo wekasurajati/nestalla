@@ -36,6 +36,17 @@ require_once '../config/env.php';
 // Include database
 require_once '../config/database.php';
 
+$database = new Database();
+$conn = $database->getConnection();
+
+// Jika database tidak tersedia, balas JSON valid agar aplikasi tidak crash
+if ($conn === null) {
+    http_response_code(503);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['status' => 'error', 'message' => 'Database tidak tersedia. Coba lagi nanti.']);
+    exit;
+}
+
 // ========================================
 // PENGATURAN PEMBAYARAN MIDTRANS
 // ========================================
