@@ -46,6 +46,7 @@ GoRouter createAppRouter(AuthProvider auth) {
 
       // Route publik yang tidak butuh auth
       final publicRoutes = [
+        '/splash',
         '/login',
         '/register',
         '/forgot-password',

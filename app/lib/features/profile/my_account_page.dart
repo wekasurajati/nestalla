@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
@@ -16,12 +17,6 @@ class MyAccountPage extends StatefulWidget {
 }
 
 class _MyAccountPageState extends State<MyAccountPage> {
-  void _segeraHadir() {
-    // TODO: navigasi ke halaman tujuan
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Segera hadir')));
-  }
-
   Widget _menuRow({
     required IconData icon,
     required String title,
@@ -162,9 +157,11 @@ class _MyAccountPageState extends State<MyAccountPage> {
                       ),
                       const SizedBox(height: 8),
                       GestureDetector(
-                        onTap: () {
-                          // TODO: buka WhatsApp dengan url_launcher
-                          _segeraHadir();
+                        onTap: () async {
+                          final url = Uri.parse('https://wa.me/6281377113606');
+                          if (await canLaunchUrl(url)) {
+                            await launchUrl(url);
+                          }
                         },
                         child: const Text(
                           'Hubungi via WhatsApp',

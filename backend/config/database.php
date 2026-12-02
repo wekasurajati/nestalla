@@ -21,7 +21,7 @@ class Database {
         } catch (PDOException $exception) {
             // Detail error hanya masuk log server, tidak ditampilkan ke pengguna
             error_log("Connection error: " . $exception->getMessage());
-            echo "Connection error";
+            $this->conn = null;
         }
         return $this->conn;
     }

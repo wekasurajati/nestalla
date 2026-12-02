@@ -79,17 +79,31 @@ class _ReviewBottomSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                itemCount: reviews.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final review = reviews[index];
-                  return ReviewCard(review: review);
-                },
+            if (reviews.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Belum ada review.',
+                    style: TextStyle(fontSize: 13, color: AppColors.dark),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                  itemCount: reviews.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final review = reviews[index];
+                    return SizedBox(
+                      width: ReviewCard.width,
+                      child: ReviewCard(review: review),
+                    );
+                  },
+                ),
               ),
-            ),
           ],
         ),
       ),

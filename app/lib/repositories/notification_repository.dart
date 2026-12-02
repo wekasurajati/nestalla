@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/config/api_config.dart';
 import '../models/app_notification.dart';
+import 'api_client.dart';
 
 class ApiNotificationRepository {
   static const _timeout = Duration(seconds: 10);
@@ -110,7 +111,7 @@ class ApiNotificationRepository {
     }
 
     if (res.statusCode != 200) {
-      throw Exception(decoded['message'] ?? fallbackMessage);
+      throw ApiException(decoded['message'] ?? fallbackMessage, res.statusCode);
     }
     final data = decoded['data'];
     if (data is! Map<String, dynamic>) {
