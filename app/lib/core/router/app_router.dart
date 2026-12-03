@@ -28,6 +28,7 @@ import '../../features/checkout/checkout_page.dart';
 import '../../features/review/review_page.dart';
 import '../../features/orders/order_detail_page.dart';
 import '../../widgets/splash_page.dart';
+import 'redirect_target.dart';
 
 // Pemilik page: ganti PlaceholderPage dengan page asli kalian.
 
@@ -71,14 +72,14 @@ GoRouter createAppRouter(AuthProvider auth) {
         if (loggedIn &&
             (state.matchedLocation == '/login' ||
                 state.matchedLocation == '/register')) {
-          return '/home';
+          return safeFromPath(state.uri.queryParameters['from']) ?? '/home';
         }
         return null;
       }
 
       // Route lain (cart, orders, wishlist, profile, checkout, dll) butuh auth
       if (!loggedIn) {
-        return '/login';
+        return '/login?from=${Uri.encodeQueryComponent(state.uri.toString())}';
       }
 
       return null;
@@ -88,7 +89,7 @@ GoRouter createAppRouter(AuthProvider auth) {
       GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
 
       // --- Orang A: auth ---
-      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      GoRoute(path: '/login', builder: (_, s) => LoginPage(from: s.uri.queryParameters['from'])),
       GoRoute(path: '/register', builder: (_, _) => const RegisterPage()),
       GoRoute(
         path: '/forgot-password',
