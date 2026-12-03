@@ -31,11 +31,8 @@ class _SplashPageState extends State<SplashPage> {
     ]);
 
     if (!mounted) return;
-    if (auth.isLoggedIn) {
-      context.go('/home');
-    } else {
-      context.go('/login');
-    }
+    // Tamu tetap dibuka ke Beranda; login hanya diminta saat membuka halaman butuh akun.
+    context.go('/home');
   }
 
   Future<void> _waitForInitializing(AuthProvider auth) async {

@@ -58,11 +58,15 @@ class _BookDetailPageState extends State<BookDetailPage> {
     }
   }
 
+  bool _requireLogin() {
+    if (context.read<AuthProvider>().isLoggedIn) return true;
+    final back = Uri.encodeQueryComponent('/book/${widget.bookId}');
+    context.push('/login?from=$back');
+    return false;
+  }
+
   Future<void> _toggleWishlist(Book book) async {
-    if (!context.read<AuthProvider>().isLoggedIn) {
-      context.push('/login');
-      return;
-    }
+    if (!_requireLogin()) return;
     final wishlist = context.read<WishlistProvider>();
     await wishlist.toggle(book.id);
     if (!mounted) return;
@@ -80,10 +84,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   void _addToCart(Book book) {
-    if (!context.read<AuthProvider>().isLoggedIn) {
-      context.push('/login');
-      return;
-    }
+    if (!_requireLogin()) return;
     final cart = context.read<CartProvider>();
     if (cart.contains(book.id)) {
       final currentQty = cart.quantityOf(book.id);
@@ -106,10 +107,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Future<void> _buyNow(Book book) async {
-    if (!context.read<AuthProvider>().isLoggedIn) {
-      context.push('/login');
-      return;
-    }
+    if (!_requireLogin()) return;
     final qty = await showBuyNowSheet(context, book: book);
     if (qty == null || !mounted) return;
     final cart = context.read<CartProvider>();

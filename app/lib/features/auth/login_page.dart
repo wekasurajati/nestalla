@@ -3,12 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/router/redirect_target.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_logo.dart';
 import 'widgets/social_login_row.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final String? from;
+
+  const LoginPage({super.key, this.from});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -38,7 +41,7 @@ class _LoginPageState extends State<LoginPage> {
         _passwordCtrl.text,
       );
       if (!mounted) return;
-      context.go('/home');
+      context.go(safeFromPath(widget.from) ?? '/home');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -54,8 +57,9 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final ok = await context.read<AuthProvider>().loginWithGoogle();
       if (!mounted) return;
-      if (ok)
-        context.go('/home');
+      if (ok) {
+        context.go(safeFromPath(widget.from) ?? '/home');
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
