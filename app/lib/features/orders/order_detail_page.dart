@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/utils/currency.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/order_provider.dart';
 import '../../repositories/order_repository.dart' show OrderRepository;
 import '../../widgets/book_cover.dart';
 import '../checkout/payment_webview_page.dart';
@@ -25,23 +26,21 @@ class OrderDetailPage extends StatefulWidget {
 }
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
-  late Future<Order?> _orderFuture;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    final token = context.read<AuthProvider>().token;
+    if (token != null) {
+      context.read<OrderProvider>().startPolling(token: token, id: widget.orderId!);
+    }
   }
 
-  Future<void> _reload() async {
-    final token = context.read<AuthProvider>().token;
-    if (token == null) return;
-    setState(() {
-      _orderFuture = context
-          .read<OrderRepository>()
-          .getOrderById(token: token, id: widget.orderId!);
-    });
+  @override
+  void dispose() {
+    context.read<OrderProvider>().stopPolling();
+    super.dispose();
   }
 
   void _back() {
@@ -97,7 +96,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(successMessage)));
-      _reload();
+      final token = context.read<AuthProvider>().token;
+      if (token != null && mounted) {
+        await context.read<OrderProvider>().refresh(token: token, id: widget.orderId!);
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -129,7 +131,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     await context.push(
       '/orders/${order.id}/review?book=${order.reviewableBookId}',
     );
-    if (mounted) _reload();
+    if (mounted) {
+      final token = context.read<AuthProvider>().token;
+      if (token != null) {
+        await context.read<OrderProvider>().refresh(token: token, id: order.id);
+      }
+    }
   }
 
   Future<void> _copyResi(String resi) async {
@@ -178,19 +185,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Order?>(
-      future: _orderFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError || snapshot.data == null) {
-          return const Center(child: Text('Pesanan tidak ditemukan.'));
-        }
+    final provider = context.watch<OrderProvider>();
+    final order = provider.order;
 
-        final order = snapshot.data!;
+    if (provider.isLoading && order == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (order == null) {
+      return const Center(child: Text('Pesanan tidak ditemukan.'));
+    }
 
-        return Scaffold(
+    return Scaffold(
           appBar: AppBar(
             toolbarHeight: 72,
             leadingWidth: 68,
@@ -407,10 +412,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ),
           bottomNavigationBar: _bottomBar(order),
         );
-      },
-    );
+      }
   }
-}
 
 class _InfoRow extends StatelessWidget {
   final String label;

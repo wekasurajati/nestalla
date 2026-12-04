@@ -93,17 +93,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
     } else {
       cart.add(book.id);
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Ditambahkan ke keranjang'),
-          action: SnackBarAction(
-            label: 'Lihat',
-            onPressed: () => context.push('/cart'),
-          ),
-        ),
-      );
+    if (!mounted) return;
+    context.push('/cart');
   }
 
   Future<void> _buyNow(Book book) async {
@@ -119,6 +110,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
         await cart.setQuantity(book.id, qty);
       }
     }
+    await cart.toggleAll(false);
+    await cart.toggleSelected(book.id);
     if (!mounted) return;
     context.push('/checkout');
   }
