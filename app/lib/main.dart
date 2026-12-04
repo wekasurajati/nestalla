@@ -10,6 +10,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/cart_provider.dart';
 import 'providers/notification_provider.dart';
+import 'providers/order_provider.dart';
 import 'providers/wishlist_provider.dart';
 import 'repositories/api_book_repository.dart';
 import 'features/book_detail/book_detail_provider.dart';
@@ -111,6 +112,9 @@ Future<void> main() async {
           ChangeNotifierProvider(create: (_) => AddressProvider()),
           Provider<OrderRepository>(
             create: (ctx) => ApiOrderRepository(ctx.read<AuthProvider>()),
+          ),
+          ChangeNotifierProvider(
+            create: (ctx) => OrderProvider(ctx.read<OrderRepository>()),
           ),
           Provider<ReviewRepository>(
             create: (ctx) => ApiReviewRepository(ctx.read<AuthProvider>()),
