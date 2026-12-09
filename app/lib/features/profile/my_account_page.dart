@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
@@ -16,14 +17,6 @@ class MyAccountPage extends StatefulWidget {
 }
 
 class _MyAccountPageState extends State<MyAccountPage> {
-  bool _notifOn = false;
-
-  void _segeraHadir() {
-    // TODO: navigasi ke halaman tujuan
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Segera hadir')));
-  }
-
   Widget _menuRow({
     required IconData icon,
     required String title,
@@ -70,7 +63,7 @@ class _MyAccountPageState extends State<MyAccountPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Profil Saya',
+                  'Pengaturan Akun',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 20),
@@ -132,7 +125,9 @@ class _MyAccountPageState extends State<MyAccountPage> {
                     if (!context.mounted) return;
                     if (ok == true) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Kata sandi berhasil diperbarui')),
+                        const SnackBar(
+                          content: Text('Kata sandi berhasil diperbarui'),
+                        ),
                       );
                     }
                   },
@@ -143,32 +138,6 @@ class _MyAccountPageState extends State<MyAccountPage> {
                   title: 'FAQ',
                   chevron: true,
                   onTap: () => context.push('/faq'),
-                ),
-                const Divider(height: 1, color: AppColors.grey),
-                SizedBox(
-                  height: 56,
-                  child: InkWell(
-                    onTap: () {},
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.notifications_none,
-                          color: AppColors.navy,
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(child: Text('Notifikasi')),
-                        const SizedBox(width: 8),
-                        Switch(
-                          value: _notifOn,
-                          onChanged: (value) {
-                            // TODO: simpan preferensi notifikasi
-                            setState(() => _notifOn = value);
-                          },
-                          activeThumbColor: AppColors.navy,
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
                 const Divider(height: 1, color: AppColors.grey),
                 const SizedBox(height: 24),
@@ -188,9 +157,11 @@ class _MyAccountPageState extends State<MyAccountPage> {
                       ),
                       const SizedBox(height: 8),
                       GestureDetector(
-                        onTap: () {
-                          // TODO: buka WhatsApp dengan url_launcher
-                          _segeraHadir();
+                        onTap: () async {
+                          final url = Uri.parse('https://wa.me/6281377113606');
+                          if (await canLaunchUrl(url)) {
+                            await launchUrl(url);
+                          }
                         },
                         child: const Text(
                           'Hubungi via WhatsApp',

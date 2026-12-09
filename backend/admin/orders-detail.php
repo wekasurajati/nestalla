@@ -1,409 +1,382 @@
 <?php
 require_once 'includes/auth.php';
+require_once 'includes/orders_lib.php';
 
 $database = new Database();
 $conn = $database->getConnection();
 
-// ✅ HANDLE STATUS UPDATE WITH EMAIL
-if (isset($_POST['update_status'])) {
-    $order_id = intval($_POST['order_id']);
-    $new_status = $_POST['status'];
-    
-    try {
-        // Get order details first
-        $query = "SELECT * FROM orders WHERE order_id = :order_id";
-        $stmt = $conn->prepare($query);
-        $stmt->bindParam(':order_id', $order_id);
-        $stmt->execute();
-        $order_info = $stmt->fetch(PDO::FETCH_ASSOC);
-        
-        // Update status
-        $query = "UPDATE orders SET status = :status WHERE order_id = :order_id";
-        $stmt = $conn->prepare($query);
-        $stmt->bindParam(':status', $new_status);
-        $stmt->bindParam(':order_id', $order_id);
-        
-        if ($stmt->execute()) {
-            // Send email notification
-            try {
-                require_once '../config/email.php';
-                $emailService = new EmailService();
-                $emailService->sendOrderStatusUpdate(
-                    $order_info['customer_email'],
-                    $order_info['customer_name'],
-                    $order_info['order_number'],
-                    $new_status
-                );
-                
-                $_SESSION['success'] = 'Order status updated and email sent successfully!';
-            } catch (Exception $e) {
-                error_log('Failed to send status update email: ' . $e->getMessage());
-                $_SESSION['success'] = 'Order status updated (email notification failed)';
-            }
-            
-            header('Location: orders-detail.php?id=' . $order_id);
-            exit();
-        }
-    } catch (Exception $e) {
-        $_SESSION['error'] = 'Failed to update order status: ' . $e->getMessage();
+$orderId = (int) ($_GET['id'] ?? $_POST['order_id'] ?? 0);
+if ($orderId <= 0) {
+    header('Location: orders.php');
+    exit;
+}
+
+// ---------- Ubah status ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
+    $after = null;
+    if (!csrf_valid()) {
+        flash('error', 'Sesi tidak valid. Muat ulang halaman lalu coba lagi.');
+    } else {
+        list($kind, $msg, $after) = admin_update_order_status(
+            $conn,
+            $orderId,
+            (string) ($_POST['status'] ?? ''),
+            !empty($_POST['send_email']),
+            (string) ($_POST['expected_status'] ?? ''),
+            (string) ($_POST['tracking_number'] ?? '')
+        );
+        flash($kind, $msg);
     }
+    admin_redirect_then('orders-detail.php?id=' . $orderId, $after);
 }
 
-// Get order ID from URL
-if(!isset($_GET['id'])) {
-    header("Location: orders.php");
+// ---------- Ubah nomor resi saja ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_tracking'])) {
+    if (!csrf_valid()) {
+        flash('error', 'Sesi tidak valid. Muat ulang halaman lalu coba lagi.');
+    } else {
+        list($kind, $msg) = admin_update_tracking($conn, $orderId, (string) ($_POST['tracking_number'] ?? ''));
+        flash($kind, $msg);
+    }
+    admin_redirect_then('orders-detail.php?id=' . $orderId);
+}
+
+// ---------- Data ----------
+$rows = db_rows(
+    $conn,
+    'SELECT o.*, u.full_name, u.email, u.phone AS user_phone
+     FROM orders o LEFT JOIN users u ON u.user_id = o.user_id
+     WHERE o.order_id = :id',
+    [':id' => $orderId]
+);
+if (!$rows) {
+    flash('error', 'Pesanan tidak ditemukan.');
+    header('Location: orders.php');
     exit;
 }
+$order = $rows[0];
 
-$order_id = $_GET['id'];
-
-// Get order data
-$query = "SELECT o.*, u.full_name, u.email 
-          FROM orders o 
-          LEFT JOIN users u ON o.user_id = u.user_id 
-          WHERE o.order_id = :id";
-$stmt = $conn->prepare($query);
-$stmt->bindParam(':id', $order_id);
-$stmt->execute();
-$order = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if(!$order) {
-    header("Location: orders.php");
-    exit;
+$addr = null;
+if (!empty($order['address_id'])) {
+    $a = db_rows($conn, 'SELECT * FROM user_addresses WHERE address_id = :a', [':a' => $order['address_id']]);
+    $addr = $a[0] ?? null;
 }
 
-// Get order items
-$query = "SELECT oi.*, b.title, b.author, b.image 
-          FROM order_items oi 
-          LEFT JOIN books b ON oi.book_id = b.book_id 
-          WHERE oi.order_id = :id";
-$stmt = $conn->prepare($query);
-$stmt->bindParam(':id', $order_id);
-$stmt->execute();
-$order_items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-$page_title = "Order Detail";
+$items = db_rows(
+    $conn,
+    'SELECT oi.*, b.title, b.author, b.image
+     FROM order_items oi LEFT JOIN books b ON b.book_id = oi.book_id
+     WHERE oi.order_id = :id',
+    [':id' => $orderId]
+);
+
+$itemsTotal = 0;
+foreach ($items as $k => $it) {
+    $price = (float) ($it['price'] ?? $it['unit_price'] ?? $it['book_price'] ?? 0);
+    $qty = (int) ($it['quantity'] ?? 1);
+    $items[$k]['_price'] = $price;
+    $items[$k]['_qty'] = $qty;
+    $items[$k]['_subtotal'] = (float) ($it['subtotal'] ?? $price * $qty);
+    $itemsTotal += $items[$k]['_subtotal'];
+}
+
+$statuses = order_status_values($conn);
+$recipient = $addr['recipient_name'] ?? ($order['full_name'] ?? '-');
+$phone = $addr['phone'] ?? ($order['user_phone'] ?? '');
+
+// Nomor resi dan kurir
+$hasTracking = array_key_exists('tracking_number', $order);
+$trackingNo = (string) ($order['tracking_number'] ?? '');
+$canEditTracking = $hasTracking && in_array($order['status'], ['shipped', 'completed'], true);
+$carrierName = '';
+if (!empty($order['shipping_carrier_id'])) {
+    $c = db_rows($conn, 'SELECT carrier_name FROM shipping_carriers WHERE carrier_id = :c', [':c' => $order['shipping_carrier_id']]);
+    $carrierName = (string) ($c[0]['carrier_name'] ?? '');
+}
+
+$page_title = 'Pesanan ' . $order['order_number'];
 include 'includes/header.php';
 include 'includes/sidebar.php';
 ?>
 
-<!-- Content Wrapper -->
 <div class="content-wrapper">
-    <!-- Content Header -->
     <section class="content-header">
         <div class="container-fluid">
-            <div class="row mb-2">
-                <div class="col-sm-6">
-                    <h1><i class="fas fa-file-invoice"></i> Order Detail</h1>
+            <div class="nv-pagehead">
+                <div>
+                    <h1><i class="fas fa-receipt"></i><?php echo e($order['order_number']); ?></h1>
+                    <p>Dibuat <?php echo e(formatTanggal($order['created_at'])); ?></p>
                 </div>
-                <div class="col-sm-6">
-                    <ol class="breadcrumb float-sm-right">
-                        <li class="breadcrumb-item"><a href="index.php">Home</a></li>
-                        <li class="breadcrumb-item"><a href="orders.php">Orders</a></li>
-                        <li class="breadcrumb-item active">Detail</li>
-                    </ol>
+                <div>
+                    <?php echo badge(status_tone($order['status']), status_label($order['status'])); ?>
+                    <?php echo badge(payment_status_tone($order['payment_status']), payment_status_label($order['payment_status'])); ?>
+                    <a href="orders.php" class="btn btn-sm btn-light-nv ml-2"><i class="fas fa-arrow-left"></i> Kembali</a>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Main content -->
     <section class="content">
         <div class="container-fluid">
-            
-            <?php if (isset($_SESSION['success'])): ?>
-                <div class="alert alert-success alert-dismissible fade show">
-                    <button type="button" class="close" data-dismiss="alert">&times;</button>
-                    <?php 
-                        echo $_SESSION['success']; 
-                        unset($_SESSION['success']);
-                    ?>
+            <?php echo flash_render(); ?>
+
+            <?php if (!$hasTracking): ?>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    Kolom nomor resi belum ada di database, jadi status Dikirim belum bisa disimpan.
+                    Jalankan file migrasi <code>2026-11-24_orders_tracking_number.sql</code> di phpMyAdmin.
                 </div>
             <?php endif; ?>
 
-            <?php if (isset($_SESSION['error'])): ?>
-                <div class="alert alert-danger alert-dismissible fade show">
-                    <button type="button" class="close" data-dismiss="alert">&times;</button>
-                    <?php 
-                        echo $_SESSION['error']; 
-                        unset($_SESSION['error']);
-                    ?>
-                </div>
-            <?php endif; ?>
-            
             <div class="row">
-                <!-- Order Information -->
-                <div class="col-md-8">
-                    
-                    <!-- Order Header -->
+                <div class="col-lg-8">
                     <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-info-circle"></i> Order Information
-                            </h3>
-                            <div class="card-tools">
-                                <?php
-                                $badge_class = '';
-                                switch($order['status']) {
-                                    case 'pending': $badge_class = 'warning'; break;
-                                    case 'processing': $badge_class = 'info'; break;
-                                    case 'completed': $badge_class = 'success'; break;
-                                    case 'cancelled': $badge_class = 'danger'; break;
-                                }
-                                ?>
-                                <span class="badge badge-<?php echo $badge_class; ?> badge-lg">
-                                    <?php echo ucfirst($order['status']); ?>
-                                </span>
-                            </div>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>Order Number:</strong><br>
-                                    <span class="text-primary"><?php echo $order['order_number']; ?></span></p>
-                                    
-                                    <p><strong>Order Date:</strong><br>
-                                    <?php echo formatTanggal($order['created_at']); ?></p>
-                                    
-                                    <p><strong>Payment Method:</strong><br>
-                                    <?php 
-                                    $payment_icons = [
-                                        'bank' => 'fa-university',
-                                        'ewallet' => 'fa-wallet',
-                                        'cod' => 'fa-hand-holding-usd',
-                                        'credit' => 'fa-credit-card'
-                                    ];
-                                    $icon = $payment_icons[$order['payment_method']] ?? 'fa-money-bill';
-                                    ?>
-                                    <i class="fas <?php echo $icon; ?>"></i> <?php echo ucfirst($order['payment_method']); ?>
-                                    </p>
-                                </div>
-                                <div class="col-md-6">
-                                    <?php if($order['promo_code']): ?>
-                                    <p><strong>Promo Code:</strong><br>
-                                    <span class="badge badge-success"><?php echo $order['promo_code']; ?></span></p>
-                                    <?php endif; ?>
-                                    
-                                    <?php if($order['notes']): ?>
-                                    <p><strong>Order Notes:</strong><br>
-                                    <?php echo nl2br(htmlspecialchars($order['notes'])); ?></p>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Order Items -->
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-shopping-bag"></i> Order Items
-                            </h3>
-                        </div>
+                        <div class="card-header"><h3 class="card-title">Barang dipesan</h3></div>
                         <div class="card-body p-0">
-                            <table class="table table-striped">
-                                <thead>
-                                    <tr>
-                                        <th>Book</th>
-                                        <th>Price</th>
-                                        <th>Quantity</th>
-                                        <th>Subtotal</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach($order_items as $item): ?>
-                                    <tr>
-                                        <td>
-                                            <div class="d-flex align-items-center">
-                                                <?php if(!empty($item['image'])): ?>
-                                                <img src="../<?php echo $item['image']; ?>" 
-                                                     alt="<?php echo htmlspecialchars($item['title']); ?>"
-                                                     style="width: 50px; height: auto; margin-right: 15px; border-radius: 5px;">
-                                                <?php endif; ?>
-                                                <div>
-                                                    <strong><?php echo htmlspecialchars($item['title']); ?></strong>
-                                                    <br><small class="text-muted">by <?php echo htmlspecialchars($item['author']); ?></small>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td><?php echo formatRupiah($item['price']); ?></td>
-                                        <td><span class="badge badge-secondary"><?php echo $item['quantity']; ?></span></td>
-                                        <td><strong><?php echo formatRupiah($item['subtotal']); ?></strong></td>
-                                    </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
+                            <?php if (!$items): ?>
+                                <div class="nv-empty"><i class="fas fa-box-open"></i>Tidak ada barang pada pesanan ini.</div>
+                            <?php else: ?>
+                                <div class="table-responsive">
+                                    <table class="table mb-0">
+                                        <thead><tr><th>Buku</th><th class="text-right">Harga</th><th class="text-center">Jumlah</th><th class="text-right">Subtotal</th></tr></thead>
+                                        <tbody>
+                                        <?php foreach ($items as $it): ?>
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex align-items-center">
+                                                        <?php $img = cover_url($it['image'] ?? ''); ?>
+                                                        <?php if ($img !== ''): ?>
+                                                            <img src="<?php echo e($img); ?>" alt="" class="nv-cover mr-3">
+                                                        <?php else: ?>
+                                                            <span class="nv-cover nv-cover--ph mr-3"><i class="fas fa-book"></i></span>
+                                                        <?php endif; ?>
+                                                        <div>
+                                                            <strong><?php echo e($it['title'] ?? 'Buku dihapus'); ?></strong>
+                                                            <br><small class="text-muted"><?php echo e($it['author'] ?? ''); ?></small>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td class="text-right"><?php echo e(formatRupiah($it['_price'])); ?></td>
+                                                <td class="text-center"><?php echo (int) $it['_qty']; ?></td>
+                                                <td class="text-right"><strong><?php echo e(formatRupiah($it['_subtotal'])); ?></strong></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </div>
 
-                    <!-- Shipping Address -->
                     <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-map-marker-alt"></i> Shipping Address
-                            </h3>
-                        </div>
+                        <div class="card-header"><h3 class="card-title">Ringkasan pembayaran</h3></div>
                         <div class="card-body">
-                            <p><strong><?php echo htmlspecialchars($order['customer_name']); ?></strong></p>
-                            <p>
-                                <?php echo htmlspecialchars($order['shipping_address']); ?><br>
-                                <?php echo htmlspecialchars($order['city']); ?>, <?php echo htmlspecialchars($order['postal_code']); ?><br>
-                                <?php echo htmlspecialchars($order['province']); ?>
-                            </p>
-                            <p>
-                                <i class="fas fa-phone"></i> <?php echo htmlspecialchars($order['customer_phone']); ?><br>
-                                <i class="fas fa-envelope"></i> <?php echo htmlspecialchars($order['customer_email']); ?>
-                            </p>
+                            <div class="nv-kv"><span>Subtotal barang</span><span><?php echo e(formatRupiah($itemsTotal)); ?></span></div>
+                            <div class="nv-kv"><span>Ongkos kirim</span><span><?php echo e(formatRupiah($order['shipping_cost'] ?? 0)); ?></span></div>
+                            <?php if ((float) ($order['tax'] ?? 0) > 0): ?>
+                                <div class="nv-kv"><span>Pajak</span><span><?php echo e(formatRupiah($order['tax'])); ?></span></div>
+                            <?php endif; ?>
+                            <?php if ((float) ($order['discount_amount'] ?? 0) > 0): ?>
+                                <div class="nv-kv"><span>Diskon</span><span class="text-success">-<?php echo e(formatRupiah($order['discount_amount'])); ?></span></div>
+                            <?php endif; ?>
+                            <div class="nv-kv"><span class="nv-total">Total</span><span class="nv-total"><?php echo e(formatRupiah($order['total_amount'])); ?></span></div>
                         </div>
                     </div>
-
                 </div>
 
-                <!-- Order Summary (Sidebar) -->
-                <div class="col-md-4">
-                    
-                    <!-- Price Summary -->
+                <div class="col-lg-4">
                     <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-calculator"></i> Price Summary
-                            </h3>
-                        </div>
+                        <div class="card-header"><h3 class="card-title">Ubah status</h3></div>
                         <div class="card-body">
-                            <table class="table">
-                                <tr>
-                                    <td>Subtotal</td>
-                                    <td class="text-right">
-                                        <?php 
-                                        $subtotal = $order['total_amount'] - $order['shipping_cost'] - $order['tax'] + $order['discount_amount'];
-                                        echo formatRupiah($subtotal); 
-                                        ?>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>Shipping</td>
-                                    <td class="text-right"><?php echo formatRupiah($order['shipping_cost']); ?></td>
-                                </tr>
-                                <tr>
-                                    <td>Tax (11%)</td>
-                                    <td class="text-right"><?php echo formatRupiah($order['tax']); ?></td>
-                                </tr>
-                                <?php if($order['discount_amount'] > 0): ?>
-                                <tr class="text-success">
-                                    <td>Discount</td>
-                                    <td class="text-right">-<?php echo formatRupiah($order['discount_amount']); ?></td>
-                                </tr>
-                                <?php endif; ?>
-                                <tr class="border-top">
-                                    <td><strong>Total</strong></td>
-                                    <td class="text-right">
-                                        <h4 class="text-primary">
-                                            <?php echo formatRupiah($order['total_amount']); ?>
-                                        </h4>
-                                    </td>
-                                </tr>
-                            </table>
+                            <form method="post" id="statusForm" novalidate>
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="update_status" value="1">
+                                <input type="hidden" name="expected_status" value="<?php echo e($order['status']); ?>">
+                                <input type="hidden" name="order_id" value="<?php echo (int) $orderId; ?>">
+                                <div class="form-group">
+                                    <select name="status" id="d_status" class="custom-select">
+                                        <?php foreach ($statuses as $s): ?>
+                                            <option value="<?php echo e($s); ?>" <?php echo $s === $order['status'] ? 'selected' : ''; ?>><?php echo e(status_label($s)); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group" id="d_tracking_group" style="display:none">
+                                    <label for="d_tracking">Nomor resi <span class="text-danger">*</span></label>
+                                    <input type="text" name="tracking_number" id="d_tracking" class="form-control" maxlength="100"
+                                           autocomplete="off" placeholder="Contoh: JNE1234567890"
+                                           value="<?php echo e($trackingNo); ?>" disabled>
+                                    <small class="form-text text-muted">Wajib untuk status Dikirim. Huruf, angka, dan tanda hubung (-).</small>
+                                    <div class="invalid-feedback" id="d_tracking_err"></div>
+                                </div>
+                                <div class="custom-control custom-checkbox mb-3">
+                                    <input type="checkbox" class="custom-control-input" id="send_email" name="send_email" value="1" checked>
+                                    <label class="custom-control-label" for="send_email">Kirim email pemberitahuan</label>
+                                    <small class="form-text text-muted">Dikirim di latar belakang.</small>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-block" id="d_save" disabled>Simpan status</button>
+                            </form>
                         </div>
                     </div>
 
-                    <!-- Actions -->
+                    <?php if ($hasTracking && ($canEditTracking || $trackingNo !== '')): ?>
                     <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-cog"></i> Actions
-                            </h3>
-                        </div>
+                        <div class="card-header"><h3 class="card-title">Pengiriman</h3></div>
                         <div class="card-body">
-                            <a href="orders.php" class="btn btn-secondary btn-block">
-                                <i class="fas fa-arrow-left"></i> Back to Orders
-                            </a>
-                            
-                            <button type="button" class="btn btn-primary btn-block" data-toggle="modal" data-target="#statusModal">
-                                <i class="fas fa-edit"></i> Update Status & Send Email
-                            </button>
-                            
-                            <button onclick="window.print()" class="btn btn-info btn-block">
-                                <i class="fas fa-print"></i> Print Invoice
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Customer Info -->
-                    <?php if($order['full_name']): ?>
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <i class="fas fa-user"></i> Customer Info
-                            </h3>
-                        </div>
-                        <div class="card-body">
-                            <p><strong><?php echo htmlspecialchars($order['full_name']); ?></strong></p>
-                            <p>
-                                <i class="fas fa-envelope"></i> <?php echo htmlspecialchars($order['email']); ?>
-                            </p>
-                            <a href="users.php" class="btn btn-sm btn-outline-primary">
-                                View Customer Profile
-                            </a>
+                            <div class="nv-kv"><span>Kurir</span><span><?php echo e($carrierName !== '' ? $carrierName : '-'); ?></span></div>
+                            <?php if ($canEditTracking): ?>
+                                <form method="post" id="trackingForm" class="mt-3" novalidate>
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="update_tracking" value="1">
+                                    <input type="hidden" name="order_id" value="<?php echo (int) $orderId; ?>">
+                                    <div class="form-group mb-2">
+                                        <label for="t_tracking">Nomor resi</label>
+                                        <input type="text" name="tracking_number" id="t_tracking" class="form-control" maxlength="100"
+                                               autocomplete="off" value="<?php echo e($trackingNo); ?>">
+                                        <div class="invalid-feedback" id="t_tracking_err"></div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary btn-block" id="t_save" disabled>Simpan resi</button>
+                                </form>
+                            <?php else: ?>
+                                <div class="nv-kv"><span>Nomor resi</span><span><?php echo e($trackingNo); ?></span></div>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <?php endif; ?>
 
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title">Pelanggan</h3></div>
+                        <div class="card-body">
+                            <div class="nv-kv"><span>Nama</span><span><?php echo e($order['full_name'] ?? '-'); ?></span></div>
+                            <div class="nv-kv"><span>Email</span><span><?php echo e($order['email'] ?? '-'); ?></span></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title">Alamat pengiriman</h3></div>
+                        <div class="card-body">
+                            <?php if ($addr): ?>
+                                <strong><?php echo e($recipient); ?></strong>
+                                <?php if ($phone): ?><br><small class="text-muted"><i class="fas fa-phone mr-1"></i><?php echo e($phone); ?></small><?php endif; ?>
+                                <p class="mt-2 mb-0">
+                                    <?php echo e($addr['address'] ?? ''); ?><br>
+                                    <?php echo e(trim(($addr['city'] ?? '') . ', ' . ($addr['province'] ?? ''), ', ')); ?>
+                                    <?php echo e($addr['postal_code'] ?? ''); ?>
+                                </p>
+                            <?php else: ?>
+                                <span class="text-muted">Alamat tidak tersedia.</span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title">Pembayaran</h3></div>
+                        <div class="card-body">
+                            <div class="nv-kv"><span>Metode</span><span><?php echo e(payment_method_label($order['payment_method'])); ?></span></div>
+                            <div class="nv-kv"><span>Status</span><span><?php echo badge(payment_status_tone($order['payment_status']), payment_status_label($order['payment_status'])); ?></span></div>
+                            <?php if (!empty($order['merchant_order_id'])): ?>
+                                <div class="nv-kv"><span>ID transaksi</span><span class="small"><?php echo e($order['merchant_order_id']); ?></span></div>
+                            <?php endif; ?>
+                            <?php if (!empty($order['notes'])): ?>
+                                <div class="nv-kv"><span>Catatan</span><span class="small text-right"><?php echo e($order['notes']); ?></span></div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
-
         </div>
     </section>
 </div>
 
-<!-- ✅ Status Update Modal (UPDATED FORM ACTION) -->
-<div class="modal fade" id="statusModal">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h4 class="modal-title">Update Order Status</h4>
-                <button type="button" class="close" data-dismiss="modal">&times;</button>
-            </div>
-            <form method="POST" action="">
-                <div class="modal-body">
-                    <input type="hidden" name="order_id" value="<?php echo $order['order_id']; ?>">
-                    <div class="form-group">
-                        <label>Current Status:</label>
-                        <p><span class="badge badge-<?php echo $badge_class; ?>"><?php echo ucfirst($order['status']); ?></span></p>
-                    </div>
-                    <div class="form-group">
-                        <label>New Status:</label>
-                        <select name="status" class="form-control" required>
-                            <option value="pending" <?php echo ($order['status'] == 'pending') ? 'selected' : ''; ?>>Pending</option>
-                            <option value="processing" <?php echo ($order['status'] == 'processing') ? 'selected' : ''; ?>>Processing</option>
-                            <option value="completed" <?php echo ($order['status'] == 'completed') ? 'selected' : ''; ?>>Completed</option>
-                            <option value="cancelled" <?php echo ($order['status'] == 'cancelled') ? 'selected' : ''; ?>>Cancelled</option>
-                        </select>
-                    </div>
-                    <div class="alert alert-info">
-                        <i class="fas fa-info-circle"></i> An email notification will be sent to the customer automatically.
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-                    <button type="submit" name="update_status" class="btn btn-primary">
-                        <i class="fas fa-paper-plane"></i> Update & Send Email
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
+<?php
+ob_start();
+?>
 <style>
-@media print {
-    .main-sidebar, .main-header, .content-header, .card-header .card-tools, 
-    .btn, .modal, .breadcrumb {
-        display: none !important;
+    /* Tombol "Simpan resi" saat isinya sudah tersimpan: abu-abu, tidak bisa diklik */
+    #t_save.is-saved, #t_save.is-saved:disabled, #t_save.is-saved:hover {
+        background: #E6EBF3 !important;
+        background-image: none !important;
+        border-color: #E6EBF3 !important;
+        color: #6B778C !important;
+        box-shadow: none !important;
+        opacity: 1 !important;
+        cursor: not-allowed !important;
+        pointer-events: none;
     }
-    .content-wrapper {
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-}
 </style>
+<script>
+$(function () {
+    var current = <?php echo json_encode((string) $order['status']); ?>;
+    var currentTracking = <?php echo json_encode($trackingNo); ?>;
+    var trackingRe = /^[A-Za-z0-9-]{1,100}$/;
+    var errText = function (v) {
+        return v === '' ? 'Nomor resi wajib diisi.' : 'Hanya huruf, angka, dan tanda hubung (-), maksimal 100 karakter.';
+    };
 
-<?php include 'includes/footer.php'; ?>
+    // ----- Form ubah status -----
+    var saveHtml = $('#d_save').html();
+    function needTracking() { return $('#d_status').val() === 'shipped' && current !== 'shipped'; }
+    function syncSave() { $('#d_save').prop('disabled', $('#d_status').val() === current); }
+    function syncTracking() {
+        var on = needTracking();
+        $('#d_tracking_group').toggle(on);
+        $('#d_tracking').prop('disabled', !on).removeClass('is-invalid');
+    }
+    syncSave();
+    syncTracking();
+    $('#d_status').on('change', function () { syncSave(); syncTracking(); });
+    $('#d_tracking').on('input', function () { $(this).removeClass('is-invalid'); });
+    $('#statusForm').on('submit', function (ev) {
+        if (needTracking()) {
+            var v = $.trim($('#d_tracking').val());
+            if (!trackingRe.test(v)) {
+                ev.preventDefault();
+                $('#d_tracking_err').text(errText(v));
+                $('#d_tracking').addClass('is-invalid').trigger('focus');
+                return false;
+            }
+            $('#d_tracking').val(v);
+        }
+        $('#d_save').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Menyimpan…');
+    });
+
+    // ----- Form ubah nomor resi -----
+    var trackHtml = $('#t_save').html();
+    function syncTrackSave() {
+        var v = $.trim($('#t_tracking').val());
+        var same = (v === currentTracking);
+        var saved = same && currentTracking !== '';
+        $('#t_save')
+            .prop('disabled', same)
+            .toggleClass('is-saved', saved)
+            .html(saved ? 'Resi tersimpan' : trackHtml);
+    }
+    syncTrackSave();
+    $('#t_tracking').on('input', function () { $(this).removeClass('is-invalid'); syncTrackSave(); });
+    $('#trackingForm').on('submit', function (ev) {
+        var v = $.trim($('#t_tracking').val());
+        if (v === currentTracking) {
+            // Tidak ada perubahan: jangan kirim apa pun
+            ev.preventDefault();
+            return false;
+        }
+        if (!trackingRe.test(v)) {
+            ev.preventDefault();
+            $('#t_tracking_err').text(errText(v));
+            $('#t_tracking').addClass('is-invalid').trigger('focus');
+            return false;
+        }
+        $('#t_tracking').val(v);
+        $('#t_save').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Menyimpan…');
+    });
+
+    $(window).on('pageshow', function (e) {
+        if (e.originalEvent && e.originalEvent.persisted) {
+            $('#d_save').html(saveHtml); syncSave();
+            syncTrackSave();
+        }
+    });
+});
+</script>
+<?php
+$extra_js = ob_get_clean();
+include 'includes/footer.php';

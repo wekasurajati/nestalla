@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/utils/currency.dart';
 import '../../../models/book.dart';
+import '../../../providers/book_provider.dart';
 import '../../../widgets/book_cover.dart';
 import '../../../widgets/rating_label.dart';
 
@@ -16,6 +18,8 @@ class BookListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final book = context.watch<BookProvider>().bookOf(this.book.id) ?? this.book;
+    final effectiveDiscount = discountPercent ?? book.discountPercent;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -85,14 +89,14 @@ class BookListTile extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          formatRupiah(book.price),
+                          formatRupiah(book.sellingPrice),
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: AppColors.navy,
                           ),
                         ),
-                        if (discountPercent != null)
+                        if (effectiveDiscount > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
@@ -103,7 +107,7 @@ class BookListTile extends StatelessWidget {
                               borderRadius: AppRadius.border,
                             ),
                             child: Text(
-                              '-$discountPercent%',
+                              '-$effectiveDiscount%',
                               style: const TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
@@ -111,7 +115,7 @@ class BookListTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                        if (book.oldPrice != null)
+                        if (book.isDiscount && book.oldPrice != null)
                           Text(
                             formatRupiah(book.oldPrice!),
                             style: TextStyle(

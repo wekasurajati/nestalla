@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/utils/currency.dart';
 import '../../../models/book.dart';
+import '../../../providers/book_provider.dart';
 import '../../../widgets/book_cover.dart';
 import '../../../widgets/rating_label.dart';
 import 'wishlist_remove_button.dart';
@@ -17,6 +19,7 @@ class WishlistListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final book = context.watch<BookProvider>().bookOf(this.book.id) ?? this.book;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -75,12 +78,13 @@ class WishlistListTile extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 4),
-                    RatingLabel(
-                      rating: book.rating,
-                      iconSize: 13,
-                      fontSize: 11,
-                      color: AppColors.dark.withValues(alpha: 0.7),
-                    ),
+                    if (book.rating > 0)
+                      RatingLabel(
+                        rating: book.rating,
+                        iconSize: 13,
+                        fontSize: 11,
+                        color: AppColors.dark.withValues(alpha: 0.7),
+                      ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -88,22 +92,13 @@ class WishlistListTile extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          formatRupiah(book.price),
+                          formatRupiah(book.sellingPrice),
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: AppColors.navy,
                           ),
                         ),
-                        if (book.oldPrice != null)
-                          Text(
-                            formatRupiah(book.oldPrice!),
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.dark.withValues(alpha: 0.5),
-                              decoration: TextDecoration.lineThrough,
-                            ),
-                          ),
                       ],
                     ),
                   ],

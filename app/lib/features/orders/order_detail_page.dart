@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../models/book.dart';
-import '../../repositories/book_repository.dart';
-import '../checkout/checkout_models.dart';
-import '../checkout/widgets/order_summary_card.dart';
+import '../../core/theme/app_radius.dart';
+import '../../core/utils/currency.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/order_provider.dart';
+import '../../repositories/order_repository.dart' show OrderRepository;
+import '../../widgets/book_cover.dart';
+import '../checkout/payment_webview_page.dart';
 import '../checkout/widgets/section_card.dart';
+import 'api_order_repository.dart';
 import 'order.dart';
-import 'order_repository.dart';
 import 'widgets/status_tracker.dart';
 
 class OrderDetailPage extends StatefulWidget {
@@ -22,33 +26,21 @@ class OrderDetailPage extends StatefulWidget {
 }
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
-  late Future<(Order, Book)?> _future;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
-  }
-
-  Future<(Order, Book)?> _load() async {
-    final orderRepository = context.read<OrderRepository>();
-    final bookRepository = context.read<BookRepository>();
-    final id = widget.orderId;
-    if (id == null) return null;
-    final order = await orderRepository.getOrderById(id);
-    if (order == null) return null;
-    final books = await bookRepository.getBooks();
-    for (final book in books) {
-      if (book.id == order.bookId) return (order, book);
+    final token = context.read<AuthProvider>().token;
+    if (token != null) {
+      context.read<OrderProvider>().startPolling(token: token, id: widget.orderId!);
     }
-    return null;
   }
 
-  void _reload() {
-    setState(() {
-      _future = _load();
-    });
+  @override
+  void dispose() {
+    context.read<OrderProvider>().stopPolling();
+    super.dispose();
   }
 
   void _back() {
@@ -57,6 +49,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     } else {
       context.go('/orders');
     }
+  }
+
+  Future<void> _openPaymentInstructions(Order order) async {
+    if (order.snapRedirectUrl == null || !mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => PaymentWebViewPage(
+          redirectUrl: order.snapRedirectUrl!,
+        ),
+      ),
+    );
   }
 
   Future<bool> _confirm({
@@ -93,7 +96,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(successMessage)));
-      _reload();
+      final token = context.read<AuthProvider>().token;
+      if (token != null && mounted) {
+        await context.read<OrderProvider>().refresh(token: token, id: widget.orderId!);
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -104,39 +110,41 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
-  Future<void> _cancelOrder(Order order) async {
-    final repository = context.read<OrderRepository>();
-    final ok = await _confirm(
-      title: 'Batalkan pesanan?',
-      message: 'Pesanan yang dibatalkan tidak dapat dikembalikan.',
-      cancelLabel: 'Tidak',
-      okLabel: 'Ya, batalkan',
-    );
-    if (!ok) return;
-    await _run(
-      () => repository.cancelOrder(order.id),
-      'Pesanan berhasil dibatalkan',
-    );
-  }
-
   Future<void> _confirmReceived(Order order) async {
     final repository = context.read<OrderRepository>();
-    final ok = await _confirm(
-      title: 'Pesanan sudah diterima?',
-      message: 'Pastikan buku sudah kamu terima dengan baik.',
-      cancelLabel: 'Belum',
-      okLabel: 'Sudah diterima',
-    );
-    if (!ok) return;
-    await _run(
-      () => repository.confirmReceived(order.id),
-      'Terima kasih! Pesanan selesai',
-    );
+    if (repository case ApiOrderRepository apiRepo) {
+      final ok = await _confirm(
+        title: 'Pesanan sudah diterima?',
+        message: 'Pastikan buku sudah kamu terima dengan baik.',
+        cancelLabel: 'Belum',
+        okLabel: 'Sudah diterima',
+      );
+      if (!ok) return;
+      await _run(
+        () => apiRepo.confirmReceived(order.id),
+        'Terima kasih! Pesanan selesai',
+      );
+    }
   }
 
   Future<void> _writeReview(Order order) async {
-    await context.push('/orders/${order.id}/review');
-    if (mounted) _reload();
+    await context.push(
+      '/orders/${order.id}/review?book=${order.reviewableBookId}',
+    );
+    if (mounted) {
+      final token = context.read<AuthProvider>().token;
+      if (token != null) {
+        await context.read<OrderProvider>().refresh(token: token, id: order.id);
+      }
+    }
+  }
+
+  Future<void> _copyResi(String resi) async {
+    await Clipboard.setData(ClipboardData(text: resi));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('No. resi disalin ke clipboard')),
+    );
   }
 
   Widget? _bottomBar(Order order) {
@@ -147,26 +155,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
 
     final Widget? button = switch (order.status) {
-      OrderStatus.packed => OutlinedButton(
-        onPressed: _busy ? null : () => _cancelOrder(order),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.red,
-          side: const BorderSide(color: Colors.red),
-          minimumSize: const Size.fromHeight(52),
-        ),
-        child: const Text('Batalkan Pesanan'),
-      ),
+      OrderStatus.packed => null,
       OrderStatus.shipped => ElevatedButton(
         onPressed: _busy ? null : () => _confirmReceived(order),
         style: filled,
         child: const Text('Pesanan Diterima'),
       ),
       OrderStatus.completed => ElevatedButton(
-        onPressed: _busy ? null : () => _writeReview(order),
+        onPressed: (_busy || order.reviewableBookId == null)
+            ? null
+            : () => _writeReview(order),
         style: filled,
-        child: const Text('Beri Ulasan'),
+        child: Text(
+          order.reviewableBookId == null ? 'Ulasan Terkirim' : 'Beri Ulasan',
+        ),
       ),
       OrderStatus.canceled => null,
+      OrderStatus.pending => null,
     };
     if (button == null) return null;
 
@@ -180,97 +185,235 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<(Order, Book)?>(
-      future: _future,
-      builder: (context, snapshot) {
-        final loading =
-            snapshot.connectionState == ConnectionState.waiting && !_busy;
-        final target = snapshot.data;
+    final provider = context.watch<OrderProvider>();
+    final order = provider.order;
 
-        return Scaffold(
+    if (provider.isLoading && order == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (order == null) {
+      return const Center(child: Text('Pesanan tidak ditemukan.'));
+    }
+
+    return Scaffold(
           appBar: AppBar(
             toolbarHeight: 72,
             leadingWidth: 68,
             leading: Padding(
               padding: const EdgeInsets.only(left: 16),
-              child: Center(child: _BackCircle(onPressed: _back)),
+              child: Center(
+                child: _BackCircle(onPressed: _back),
+              ),
             ),
             title: const Text(
               'Detail Pesanan',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
-          body: loading
-              ? const Center(child: CircularProgressIndicator())
-              : (snapshot.hasError || target == null)
-              ? const Center(child: Text('Pesanan tidak ditemukan.'))
-              : _buildContent(target.$1, target.$2),
-          bottomNavigationBar: target == null ? null : _bottomBar(target.$1),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              SectionCard(
+                title: 'Status Pesanan',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _InfoRow(
+                      label: 'No. pesanan',
+                      value: order.orderDisplayNumber,
+                    ),
+                    const SizedBox(height: 4),
+                    _InfoRow(
+                      label: 'Tanggal pemesanan',
+                      value: formatOrderDate(order.orderDate),
+                    ),
+                    const SizedBox(height: 4),
+                    _InfoRow(
+                      label: 'Status',
+                      value: order.status.label,
+                      valueColor: order.status.color,
+                      bold: true,
+                    ),
+                    const SizedBox(height: 16),
+                    StatusTracker(status: order.status),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SectionCard(
+                title: 'Ringkasan Pesanan',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final item in order.items) ...[
+                      _OrderItemRow(item: item),
+                      const SizedBox(height: 12),
+                    ],
+                    const SizedBox(height: 8),
+                    _OrderAmountRow(
+                      label: 'Subtotal',
+                      value: order.items.fold<int>(
+                        0,
+                        (sum, item) => sum + item.price * item.quantity,
+                      ),
+                    ),
+                    if (order.discountAmount > 0) ...[
+                      const SizedBox(height: 4),
+                      _OrderAmountRow(
+                        label: 'Diskon',
+                        value: order.discountAmount,
+                        negative: true,
+                      ),
+                    ],
+                    if (order.tax > 0) ...[
+                      const SizedBox(height: 4),
+                      _OrderAmountRow(label: 'Pajak', value: order.tax),
+                    ],
+                    const SizedBox(height: 4),
+                    _OrderAmountRow(
+                      label: 'Ongkos Kirim',
+                      value: order.shippingCost,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1, color: AppColors.backCircle),
+                    ),
+                    _OrderAmountRow(
+                      label: 'Total',
+                      value: order.totalAmount,
+                      bold: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SectionCard(
+                title: 'Informasi Pengiriman',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _InfoRow(
+                      label: 'Nama penerima',
+                      value: order.recipientName,
+                    ),
+                    const SizedBox(height: 4),
+                    _InfoRow(
+                      label: 'Nomor telepon',
+                      value: order.phone,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Alamat',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.backCircle,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      order.address,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.dark,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _InfoRow(
+                      label: 'Ekspedisi',
+                      value: order.shippingCarrier ?? '-',
+                    ),
+                    const SizedBox(height: 4),
+                    if (order.trackingNumber != null &&
+                        order.trackingNumber!.isNotEmpty) ...[
+                      Text(
+                        'No. Resi:',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.backCircle,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              order.trackingNumber!,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.dark,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed:
+                                _busy ? null : () => _copyResi(order.trackingNumber!),
+                            icon: const Icon(Icons.copy, size: 18),
+                            label: const Text(
+                              'Salin',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (order.canShowPaymentInstructions) ...[
+                SectionCard(
+                  title: 'Pembayaran',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Metode pembayaran: ${order.paymentMethodLabel}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.dark,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: ElevatedButton(
+                          onPressed:
+                              _busy ? null : () => _openPaymentInstructions(order),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.navy,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: AppRadius.shape,
+                          ),
+                          child: const Text(
+                            'Lihat Instruksi Pembayaran',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          bottomNavigationBar: _bottomBar(order),
         );
-      },
-    );
+      }
   }
-
-  Widget _buildContent(Order order, Book book) {
-    final data = CheckoutData(
-      items: [CheckoutItem(book: book, quantity: order.quantity)],
-      shippingCost: order.shippingCost,
-    );
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        SectionCard(
-          title: 'Status Pesanan',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _InfoRow(label: 'No. pesanan', value: order.orderNumber),
-              const SizedBox(height: 4),
-              _InfoRow(
-                label: 'Tanggal pemesanan',
-                value: formatOrderDate(order.orderDate),
-              ),
-              const SizedBox(height: 4),
-              _InfoRow(
-                label: 'Status',
-                value: order.status.label,
-                valueColor: order.status.color,
-                bold: true,
-              ),
-              const SizedBox(height: 16),
-              StatusTracker(status: order.status),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        OrderSummaryCard(data: data),
-        const SizedBox(height: 12),
-        SectionCard(
-          title: 'Informasi Pengiriman',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _InfoRow(label: 'Nama penerima', value: order.recipientName),
-              const SizedBox(height: 4),
-              _InfoRow(label: 'Nomor telepon', value: order.phone),
-              const SizedBox(height: 8),
-              const Text(
-                'Alamat',
-                style: TextStyle(fontSize: 12, color: AppColors.backCircle),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                order.address,
-                style: const TextStyle(fontSize: 13, color: AppColors.dark),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 class _InfoRow extends StatelessWidget {
   final String label;
@@ -312,6 +455,96 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
+class _OrderItemRow extends StatelessWidget {
+  final OrderItem item;
+
+  const _OrderItemRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final lineTotal = item.price * item.quantity;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BookCover(
+          image: item.image,
+          width: 56,
+          height: 84,
+          showShadow: false,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.dark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Jumlah : ${item.quantity}',
+                style: const TextStyle(fontSize: 10, color: AppColors.dark),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          formatRupiah(lineTotal),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.dark,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrderAmountRow extends StatelessWidget {
+  final String label;
+  final int value;
+  final bool bold;
+  final bool negative;
+
+  const _OrderAmountRow({
+    required this.label,
+    required this.value,
+    this.bold = false,
+    this.negative = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.dark),
+        ),
+        Text(
+          negative ? '-${formatRupiah(value)}' : formatRupiah(value),
+          style: TextStyle(
+            fontSize: bold ? 14 : 12,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            color: bold ? AppColors.dark : AppColors.backCircle,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _BackCircle extends StatelessWidget {
   final VoidCallback onPressed;
 
@@ -328,7 +561,11 @@ class _BackCircle extends StatelessWidget {
         child: const SizedBox(
           width: 40,
           height: 40,
-          child: Icon(Icons.chevron_left, size: 24, color: AppColors.backCircle),
+          child: Icon(
+            Icons.chevron_left,
+            size: 24,
+            color: AppColors.backCircle,
+          ),
         ),
       ),
     );

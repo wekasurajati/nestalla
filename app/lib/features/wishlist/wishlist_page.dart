@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/book.dart';
 import '../../providers/wishlist_provider.dart';
-import '../../repositories/book_repository.dart';
+import '../../repositories/api_book_repository.dart';
+import '../home/widgets/home_genre_filter.dart';
 import 'widgets/empty_wishlist_view.dart';
 import 'widgets/wishlist_card.dart';
 import 'widgets/wishlist_list_tile.dart';
@@ -79,9 +80,9 @@ class _WishlistPageState extends State<WishlistPage> {
 
           return Column(
             children: [
-              _CategoryFilter(
-                categories: categories,
-                selected: selectedCategory,
+              HomeGenreFilter(
+                genres: categories,
+                selectedGenre: selectedCategory,
                 onSelected: (category) =>
                     setState(() => _selectedCategory = category),
               ),
@@ -119,34 +120,43 @@ class _WishlistPageState extends State<WishlistPage> {
   Widget _buildGrid(List<Book> books) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const horizontalPadding = 32.0;
-        const crossAxisSpacing = 10.0;
+        const sidePadding = 16.0;
+        const crossAxisSpacing = 12.0;
         const mainAxisSpacing = 16.0;
-        const columns = 3;
 
-        final textScale = MediaQuery.textScalerOf(context)
-            .scale(1.0)
-            .clamp(1.0, 1.6);
-        final detailsHeight = 120.0 + 20.0 * textScale;
+        final columns = switch (constraints.maxWidth) {
+          < 600 => 2,
+          < 900 => 3,
+          _ => 4,
+        };
 
+        // Lebar sel dihitung dari lebar layar, lalu tinggi sel = cover (2:3)
+        // + tinggi detail yang sama dengan isi WishlistCard. Dengan
+        // mainAxisExtent, tidak ada ruang kosong di bawah kartu.
         final itemWidth =
             (constraints.maxWidth -
-                horizontalPadding -
+                sidePadding * 2 -
                 crossAxisSpacing * (columns - 1)) /
             columns;
-        final coverHeight = itemWidth * 3 / 2;
-        final itemHeight = coverHeight + detailsHeight;
+        final itemHeight =
+            itemWidth * 3 / 2 + WishlistCard.detailsHeight(context);
 
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            sidePadding,
+            8,
+            sidePadding,
+            24,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: crossAxisSpacing,
             mainAxisSpacing: mainAxisSpacing,
-            childAspectRatio: itemWidth / itemHeight,
+            mainAxisExtent: itemHeight,
           ),
           itemCount: books.length,
-          itemBuilder: (context, index) => WishlistCard(book: books[index]),
+          itemBuilder: (context, index) =>
+              WishlistCard(book: books[index], expand: true),
         );
       },
     );
@@ -159,75 +169,6 @@ class _WishlistPageState extends State<WishlistPage> {
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) =>
           WishlistListTile(book: books[index], index: index),
-    );
-  }
-}
-
-class _CategoryFilter extends StatelessWidget {
-  final List<String> categories;
-  final String? selected;
-  final ValueChanged<String?> onSelected;
-
-  const _CategoryFilter({
-    required this.categories,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        children: [
-          _CategoryChip(
-            label: 'Semua',
-            selected: selected == null,
-            onTap: () => onSelected(null),
-          ),
-          for (final category in categories) ...[
-            const SizedBox(width: 8),
-            _CategoryChip(
-              label: category,
-              selected: selected == category,
-              onTap: () => onSelected(category),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: AppColors.navy,
-      backgroundColor: AppColors.background,
-      side: BorderSide(color: selected ? AppColors.navy : AppColors.lightBlue),
-      labelStyle: TextStyle(
-        color: selected ? AppColors.background : AppColors.navy,
-        fontWeight: FontWeight.w600,
-        fontSize: 12,
-      ),
-      showCheckmark: false,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }

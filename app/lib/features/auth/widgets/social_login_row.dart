@@ -20,13 +20,6 @@ class SocialLoginRow extends StatelessWidget {
               icon: const FaIcon(FontAwesomeIcons.google,
                   size: 26, color: Color(0xFFDB4437)),
             ),
-            const SizedBox(width: 12),
-            IconButton(
-              // TODO minggu 2: Facebook sign-in
-              onPressed: () {},
-              icon: const FaIcon(FontAwesomeIcons.facebook,
-                  size: 26, color: Color(0xFF1877F2)),
-            ),
           ],
         ),
       ],

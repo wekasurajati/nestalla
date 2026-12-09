@@ -1,0 +1,57 @@
+name: Deploy ke cPanel
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:   # bisa dijalankan manual dari tab Actions (tombol "Run workflow")
+
+# Cegah dua deploy berjalan bersamaan
+concurrency:
+  group: deploy-cpanel
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Upload via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          # Kredensial diambil dari GitHub Secrets (Settings > Secrets and variables > Actions)
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}   # contoh: deploy@pemwebsic.my.id
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps                          # kalau gagal TLS, coba: ftp
+          port: 21
+
+          # Sumber dan tujuan
+          local-dir: ./backend/                   # isi folder backend di repo
+          server-dir: ./                          # akun FTP sudah dikunci ke public_html
+
+          # Log ringkas dan toleransi koneksi lambat (milidetik)
+          log-level: minimal
+          timeout: 120000
+
+          # File/folder yang TIDAK ikut diunggah
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .env
+            .env.*
+            .agents/**
+            .opencode/**
+            .vscode/**
+            database/**
+            skills-lock.json
+            *.zip
+            *.sql
+            tes*.php
+            test-*.php
+            smtp_tes.php
+            image/avatars/**
+            assets/adminlte/**

@@ -7,12 +7,15 @@ import '../../core/theme/app_radius.dart';
 import '../../core/utils/currency.dart';
 import '../../models/book.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/book_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/wishlist_provider.dart';
-import '../../repositories/book_repository.dart';
 import '../../widgets/back_button.dart';
 import '../../widgets/book_cover.dart';
 import '../../widgets/rating_label.dart';
+import 'book_detail_provider.dart';
+import 'widgets/buy_now_sheet.dart';
+import 'widgets/review_bottom_sheet.dart';
 import 'widgets/review_card.dart';
 
 class BookDetailPage extends StatefulWidget {
@@ -25,27 +28,26 @@ class BookDetailPage extends StatefulWidget {
 }
 
 class _BookDetailPageState extends State<BookDetailPage> {
-  late Future<Book?> _bookFuture;
+  int? _seededBookId;
 
   @override
   void initState() {
     super.initState();
-    _bookFuture = _loadBook();
+    _loadBook();
   }
 
   @override
   void didUpdateWidget(covariant BookDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId) {
-      _bookFuture = _loadBook();
+      _loadBook();
     }
   }
 
-  Future<Book?> _loadBook() {
+  void _loadBook() {
     final id = widget.bookId;
-    return id == null
-        ? Future<Book?>.value(null)
-        : context.read<BookRepository>().getBookById(id);
+    if (id == null) return;
+    context.read<BookDetailProvider>().load(id);
   }
 
   void _goBack() {
@@ -56,11 +58,15 @@ class _BookDetailPageState extends State<BookDetailPage> {
     }
   }
 
+  bool _requireLogin() {
+    if (context.read<AuthProvider>().isLoggedIn) return true;
+    final back = Uri.encodeQueryComponent('/book/${widget.bookId}');
+    context.push('/login?from=$back');
+    return false;
+  }
+
   Future<void> _toggleWishlist(Book book) async {
-    if (!context.read<AuthProvider>().isLoggedIn) {
-      context.push('/login');
-      return;
-    }
+    if (!_requireLogin()) return;
     final wishlist = context.read<WishlistProvider>();
     await wishlist.toggle(book.id);
     if (!mounted) return;
@@ -78,10 +84,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   void _addToCart(Book book) {
-    if (!context.read<AuthProvider>().isLoggedIn) {
-      context.push('/login');
-      return;
-    }
+    if (!_requireLogin()) return;
     final cart = context.read<CartProvider>();
     if (cart.contains(book.id)) {
       final currentQty = cart.quantityOf(book.id);
@@ -90,57 +93,78 @@ class _BookDetailPageState extends State<BookDetailPage> {
     } else {
       cart.add(book.id);
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Ditambahkan ke keranjang'),
-          action: SnackBarAction(
-            label: 'Lihat',
-            onPressed: () => context.push('/cart'),
-          ),
-        ),
-      );
+    if (!mounted) return;
+    context.push('/cart');
+  }
+
+  Future<void> _buyNow(Book book) async {
+    if (!_requireLogin()) return;
+    final qty = await showBuyNowSheet(context, book: book);
+    if (qty == null || !mounted) return;
+    final cart = context.read<CartProvider>();
+    if (cart.contains(book.id)) {
+      await cart.setQuantity(book.id, qty);
+    } else {
+      await cart.add(book.id);
+      if (qty > 1 && mounted) {
+        await cart.setQuantity(book.id, qty);
+      }
+    }
+    await cart.toggleAll(false);
+    await cart.toggleSelected(book.id);
+    if (!mounted) return;
+    context.push('/checkout');
   }
 
   @override
   Widget build(BuildContext context) {
     final wishlist = context.watch<WishlistProvider>();
+    final detail = context.watch<BookDetailProvider>();
+    final bookId = widget.bookId;
+
+    Widget body;
+    if (bookId == null || detail.isNotFound) {
+      body = _MessageState(
+        title: 'Buku tidak ditemukan',
+        message: 'Buku yang kamu cari tidak tersedia.',
+        onBack: _goBack,
+      );
+    } else if (detail.isLoading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (detail.errorMessage != null) {
+      body = _MessageState(
+        title: 'Gagal memuat buku',
+        message: detail.errorMessage!,
+        onBack: _goBack,
+        onRetry: _loadBook,
+      );
+    } else if (detail.book == null) {
+      body = _MessageState(
+        title: 'Buku tidak ditemukan',
+        message: 'Buku yang kamu cari tidak tersedia.',
+        onBack: _goBack,
+      );
+    } else {
+      final book = detail.book!;
+      if (_seededBookId != book.id) {
+        _seededBookId = book.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.read<BookProvider>().setBook(book);
+        });
+      }
+      body = _BookDetailContent(
+        book: book,
+        isWishlisted: wishlist.contains(book.id),
+        onToggleWishlist: () => _toggleWishlist(book),
+        onAddToCart: () => _addToCart(book),
+        onBuyNow: () => _buyNow(book),
+        onBack: _goBack,
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: FutureBuilder<Book?>(
-          future: _bookFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return _MessageState(
-                title: 'Gagal memuat buku',
-                message: 'Silakan coba lagi.',
-                onBack: _goBack,
-              );
-            }
-            final book = snapshot.data;
-            if (book == null) {
-              return _MessageState(
-                title: 'Buku tidak ditemukan',
-                message: 'Buku yang kamu cari tidak tersedia.',
-                onBack: _goBack,
-              );
-            }
-            return _BookDetailContent(
-              book: book,
-              isWishlisted: wishlist.contains(book.id),
-              onToggleWishlist: () => _toggleWishlist(book),
-              onAddToCart: () => _addToCart(book),
-              onBack: _goBack,
-            );
-          },
-        ),
-      ),
+      body: SafeArea(child: body),
     );
   }
 }
@@ -150,6 +174,7 @@ class _BookDetailContent extends StatelessWidget {
   final bool isWishlisted;
   final VoidCallback onToggleWishlist;
   final VoidCallback onAddToCart;
+  final VoidCallback onBuyNow;
   final VoidCallback onBack;
 
   const _BookDetailContent({
@@ -157,11 +182,13 @@ class _BookDetailContent extends StatelessWidget {
     required this.isWishlisted,
     required this.onToggleWishlist,
     required this.onAddToCart,
+    required this.onBuyNow,
     required this.onBack,
   });
 
   @override
   Widget build(BuildContext context) {
+    final book = context.watch<BookProvider>().bookOf(this.book.id) ?? this.book;
     return Stack(
       children: [
         SingleChildScrollView(
@@ -204,7 +231,9 @@ class _BookDetailContent extends StatelessWidget {
                         onPressed: onToggleWishlist,
                       ),
                       const SizedBox(width: 12),
-                      Expanded(child: _AddToCartButton(onPressed: onAddToCart)),
+                      _CartIconButton(onPressed: onAddToCart),
+                      const SizedBox(width: 12),
+                      Expanded(child: _BuyNowButton(onPressed: onBuyNow)),
                     ],
                   ),
                   const SizedBox(height: 24),
@@ -224,7 +253,27 @@ class _BookDetailContent extends StatelessWidget {
                   const SizedBox(height: 24),
                   const Divider(height: 1, color: AppColors.grey),
                   const SizedBox(height: 16),
-                  const _SectionTitle('Ulasan Pelanggan'),
+                  Row(
+                    children: [
+                      const _SectionTitle('Ulasan Pelanggan'),
+                      const Spacer(),
+                      InkWell(
+                        onTap: () => showReviewBottomSheet(
+                          context,
+                          title: 'Ulasan Pelanggan',
+                          reviews: book.reviews,
+                        ),
+                        child: const Text(
+                          'Lihat Selengkapnya',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.blue,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   if (book.reviews.isEmpty)
                     const Text(
@@ -243,7 +292,6 @@ class _BookDetailContent extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: 24),
-                  const Divider(height: 1, color: AppColors.grey),
                 ],
               ),
             ),
@@ -270,12 +318,14 @@ class _InfoRow extends StatelessWidget {
       spacing: 12,
       runSpacing: 6,
       children: [
-        RatingLabel(
-          rating: book.rating,
-          iconSize: 16,
-          fontSize: 12,
-          color: AppColors.dark,
-        ),
+        if (book.reviews.isNotEmpty) ...[
+          RatingLabel(
+            rating: book.rating,
+            iconSize: 16,
+            fontSize: 12,
+            color: AppColors.dark,
+          ),
+        ],
         Text(book.category, style: textStyle),
         if (book.ageRating != null) Text(book.ageRating!, style: textStyle),
         if (book.publishedYear != null)
@@ -299,14 +349,14 @@ class _PriceRow extends StatelessWidget {
       runSpacing: 4,
       children: [
         Text(
-          formatRupiah(book.price),
+          formatRupiah(book.sellingPrice),
           style: const TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
             color: AppColors.navy,
           ),
         ),
-        if (book.oldPrice != null)
+        if (book.isDiscount && book.oldPrice != null)
           Text(
             formatRupiah(book.oldPrice!),
             style: TextStyle(
@@ -347,10 +397,36 @@ class _WishlistButton extends StatelessWidget {
   }
 }
 
-class _AddToCartButton extends StatelessWidget {
+class _CartIconButton extends StatelessWidget {
   final VoidCallback onPressed;
 
-  const _AddToCartButton({required this.onPressed});
+  const _CartIconButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 52,
+      height: 52,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          side: const BorderSide(color: AppColors.lightBlue),
+          shape: AppRadius.shape,
+        ),
+        child: const Icon(
+          Icons.shopping_cart_outlined,
+          color: AppColors.navy,
+        ),
+      ),
+    );
+  }
+}
+
+class _BuyNowButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const _BuyNowButton({required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -363,7 +439,7 @@ class _AddToCartButton extends StatelessWidget {
         shape: AppRadius.shape,
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
       ),
-      child: const Text('Tambah ke keranjang'),
+      child: const Text('Beli Sekarang'),
     );
   }
 }
@@ -390,11 +466,13 @@ class _MessageState extends StatelessWidget {
   final String title;
   final String message;
   final VoidCallback onBack;
+  final VoidCallback? onRetry;
 
   const _MessageState({
     required this.title,
     required this.message,
     required this.onBack,
+    this.onRetry,
   });
 
   @override
@@ -429,7 +507,17 @@ class _MessageState extends StatelessWidget {
                   style: const TextStyle(fontSize: 13, color: AppColors.dark),
                 ),
                 const SizedBox(height: 16),
-                TextButton(onPressed: onBack, child: const Text('Kembali')),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onRetry != null)
+                      TextButton(
+                        onPressed: onRetry,
+                        child: const Text('Coba lagi'),
+                      ),
+                    TextButton(onPressed: onBack, child: const Text('Kembali')),
+                  ],
+                ),
               ],
             ),
           ),
